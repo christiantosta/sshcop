@@ -1,0 +1,16 @@
+name: sshcop-logs
+description: "Parse sshcop inbound policy denials"
+filter: "evt.Parsed.program == 'sshcop'"
+onsuccess: next_stage
+grok:
+  patterns:
+    - 'INBOUND DENIED: %{IP:source_ip} \(user=%{DATA:source_user}\) blocked by network policy'
+    - "INBOUND DENIED: user '%{DATA:source_user}' from %{IP:source_ip} blocked by user policy"
+  apply_on: message
+statics:
+  - meta: service
+    value: sshcop
+  - meta: source_ip
+    expression: evt.Parsed.source_ip
+  - meta: target_user
+    expression: evt.Parsed.source_user

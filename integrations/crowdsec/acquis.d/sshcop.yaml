@@ -1,0 +1,5 @@
+source: journalctl
+journalctl_filter:
+  - "SYSLOG_IDENTIFIER=sshcop"
+labels:
+  type: sshcop

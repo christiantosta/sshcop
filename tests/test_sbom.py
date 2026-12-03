@@ -1,0 +1,51 @@
+import json
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+import sshcop
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DIST_DIR = ROOT_DIR / "dist"
+
+
+def _normalize_dist_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "_", name).lower()
+
+
+def _get_project_metadata() -> tuple[str, str]:
+    pyproject_path = ROOT_DIR / "pyproject.toml"
+    with pyproject_path.open("rb") as f:
+        data = tomllib.load(f)
+    name = data["project"]["name"]
+    return _normalize_dist_name(name), sshcop.__version__
+
+
+def test_generate_pep770_cyclonedx_sbom() -> None:
+    name, version = _get_project_metadata()
+
+    pep770_sbom_dir = DIST_DIR / f"{name}-{version}.dist-info" / "sboms"
+    pep770_sbom_dir.mkdir(parents=True, exist_ok=True)
+    sbom_path = pep770_sbom_dir / f"{name}-{version}.cdx.json"
+
+    venv_prefix = Path(sys.prefix)
+    cmd = [
+        sys.executable,
+        "-m",
+        "cyclonedx_py",
+        "environment",
+        str(venv_prefix),
+        "--pyproject",
+        str(ROOT_DIR / "pyproject.toml"),
+        "-o",
+        str(sbom_path),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+    assert res.returncode == 0, f"Failed to generate CycloneDX SBOM: {res.stderr}"
+    assert sbom_path.exists(), f"SBOM not found at {sbom_path}"
+
+    sbom = json.loads(sbom_path.read_text(encoding="utf-8"))
+    assert sbom.get("bomFormat") == "CycloneDX"
+    assert "specVersion" in sbom
+    assert len(sbom.get("components", [])) > 0, "Generated SBOM has no components"

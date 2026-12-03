@@ -1,0 +1,69 @@
+[build-system]
+requires = [
+    "setuptools>=61.0",
+    "pytest>=8.0",
+    "pip-audit>=2.7",
+    "bandit>=1.7",
+    "cyclonedx-bom>=5.0",
+]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sshcop"
+dynamic = ["version"]
+authors = [
+    { name = "Christian Tosta", email = "tosta@ekaaty.com" }
+]
+description = "Policy engine and intelligent network filter for SSH connections"
+license = "GPL-3.0-only"
+requires-python = ">=3.9"
+dependencies = [
+    "PyYAML",
+    "geoip2",
+]
+
+[project.scripts]
+sshcop = "sshcop.main:main"
+tests = "tests.run_tests:main"
+
+[tool.setuptools]
+script-files = ["integrations/sshguard/sshcop-sshguard"]
+
+[tool.setuptools.dynamic]
+version = { attr = "sshcop.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sshcop*", "tests*"]
+
+[tool.setuptools.data-files]
+"etc/sshcop" = ["config/config.yaml"]
+"etc/fail2ban/filter.d" = ["integrations/fail2ban/filter.d/sshcop.conf"]
+"etc/fail2ban/jail.d" = ["integrations/fail2ban/jail.d/sshcop.conf"]
+"etc/crowdsec/acquis.d" = ["integrations/crowdsec/acquis.d/sshcop.yaml"]
+"etc/crowdsec/parsers/s01-parse" = ["integrations/crowdsec/parsers/s01-parse/sshcop-logs.yml"]
+"etc/crowdsec/scenarios" = ["integrations/crowdsec/scenarios/sshcop-bf.yaml"]
+"lib/systemd/system" = ["integrations/sshguard/sshcop-sshguard.service"]
+"share/doc/sshcop/examples" = ["examples/namespace.conf", "examples/sshd_match_jail.conf"]
+"share/man/man1" = ["man/sshcop.1"]
+"share/man/man5" = ["man/sshcop.yaml.5"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "pip-audit>=2.7",
+    "bandit>=1.7",
+    "cyclonedx-bom>=5.0",
+]
+
+[tool.uv.extra-build-dependencies]
+sshcop = ["setuptools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "online: tests that require external network access",
+]
+
+[tool.bandit]
+skips = ["B105", "B404", "B603", "B606", "B607"]

@@ -1,0 +1,86 @@
+# Default system-wide configuration for sshcop (Ekaaty Security Policy Engine)
+# User overrides for outbound connections and endpoints can be placed in:
+#   ~/.config/sshcop/config.yaml
+#
+# Diagnostics and route auditing:
+#   sshcop --explain <hostname>
+
+sshd:
+  # Custom network lists (IPv4 or IPv6 CIDRs).
+  # Can be referenced by name in 'prefer', 'allow-in', and 'allow-out'.
+  lists:
+    example-lan:
+      - 2001:db8:10::/48
+      - 198.51.100.0/24
+    # wireguard:
+    #   - 2001:db8:1234::/64
+    #   - 203.0.113.0/24
+
+  # Static endpoint mappings (replaces SSH Match exec helper scripts).
+  # Merges private/VPN addresses with public DNS records and enforces
+  # per-host key verification before establishing the outbound tunnel.
+  endpoints: {}
+    # example.com:
+    #   addresses:
+    #     - 2001:db8::10
+    #     - 203.0.113.10
+    #   # Optional jump bastion (disabled by default; exact hostname or IP only):
+    #   # jump: example.com
+    #   cyphers:
+    #     - ed25519
+    #   fingerprints:
+    #     - SHA256:abcdef0123456789abcdef0123456789abcdef01234
+
+  # Priority order and negation ("!") rules for IP resolution and routing.
+  # Note: multicast, link_local, documentation, reserved, and anycast ranges
+  # are always blocked automatically by the engine for security.
+  prefer:
+    - rfc4193          # 1st: IPv6 ULA (internal VPNs / WireGuard)
+    - rfc1918          # 2nd: Private IPv4 (LAN / traditional VPN)
+    - ipv6             # 3rd: Global IPv6
+    - ipv4             # 4th: Global IPv4
+    - "!rfc6598"       # Ignore CGNAT (100.64.0.0/10 - remove if using Tailscale/CGNAT VPN)
+
+  # Policy for INBOUND connections (enforced via PAM pam_exec.so).
+  # Note: User-level ~/.config/sshcop/config.yaml is ignored in inbound mode.
+  allow-in:
+    ranges:
+      - rfc4193
+      - rfc1918
+      # - example-lan
+    # Exact hostnames or wildcard domains (validated via FCrDNS).
+    hosts: []
+      # - .example.com
+      # - example.com
+    # Allowed/denied users or @groups (wheel and adm are always allowed after network validation;
+    # system accounts are blocked by default when empty []).
+    users: []
+      # - "@developers"
+      # - deploy
+      # - "!guest"
+    # Allowed countries (ISO 3166-1 alpha-2). Leave empty [] to disable GeoIP filtering.
+    geoip: []
+      # - br
+      # - us
+
+  # Policy for OUTBOUND connections (enforced via SSH ProxyCommand).
+  allow-out:
+    # Require modern host key algorithms on the remote server (optional).
+    cyphers:
+      - ed25519
+    # Optional global list of trusted SHA256 host key fingerprints.
+    fingerprints: []
+      # - SHA256:0000000000000000000000000000000000000000000
+    ranges:
+      - rfc4193
+      - rfc1918
+      - 0.0.0.0/0
+      - ::/0
+    hosts: []
+      # - .example.com
+      # - example.com
+    geoip: []
+      # - br
+      # - us
+
+  deny: ALL

@@ -1,0 +1,24 @@
+[Unit]
+Description=Forward sshcop inbound policy denials to the sshguard daemon
+After=sshguard.service systemd-journald.service
+Requires=sshguard.service
+PartOf=sshguard.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/sshcop-sshguard
+Restart=always
+RestartSec=3
+
+# Service sandboxing
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+
+[Install]
+WantedBy=sshguard.service

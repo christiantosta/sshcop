@@ -1,0 +1,12 @@
+type: leaky
+name: sshcop-bf
+description: "Detect repeated policy rejections from sshcop"
+filter: "evt.Meta.service == 'sshcop'"
+leakspeed: "10m"
+capacity: 3
+groupby: evt.Meta.source_ip
+blackhole: 1h
+labels:
+  service: sshcop
+  type: bruteforce
+  remediation: true

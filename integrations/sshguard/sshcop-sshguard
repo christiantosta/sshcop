@@ -1,0 +1,85 @@
+# -*- coding: utf-8 -*-
+## @file sshguard_bridge.py
+#  @brief Journald log forwarder from sshcop to sshguard daemon.
+#
+#  SPDX-FileCopyrightText: 2026 Christian Tosta
+#  SPDX-License-Identifier: GPL-3.0-only
+
+import ipaddress
+import re
+import signal
+import subprocess
+import sys
+import syslog
+from sshcop import _
+
+NETWORK_DENIED_RE = re.compile(r"^INBOUND DENIED:\s+(\S+)\s+\(user=.*\)\s+blocked by network policy$")
+USER_DENIED_RE = re.compile(r"^INBOUND DENIED:\s+user\s+'.*'\s+from\s+(\S+)\s+blocked by user policy$")
+
+
+class SSHGuardBridge:
+    def __init__(self, identifier="sshcop"):
+        self.identifier = identifier
+        self.running = True
+        self.proc = None
+
+    def _handle_signal(self, signum, frame):
+        self.running = False
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
+    @staticmethod
+    def _extract_ip(line):
+        for pattern in (NETWORK_DENIED_RE, USER_DENIED_RE):
+            match = pattern.match(line)
+            if match:
+                candidate = match.group(1)
+                try:
+                    return str(ipaddress.ip_address(candidate))
+                except ValueError:
+                    return None
+        return None
+
+    def run(self):
+        signal.signal(signal.SIGTERM, self._handle_signal)
+        signal.signal(signal.SIGINT, self._handle_signal)
+
+        syslog.openlog("sshd", syslog.LOG_PID, syslog.LOG_AUTH)
+
+        cmd = ["journalctl", "-f", "-n", "0", "-t", self.identifier, "-o", "cat"]
+        try:
+            self.proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+
+            for line in self.proc.stdout:
+                if not self.running:
+                    break
+                ip_addr = self._extract_ip(line.strip())
+                if ip_addr:
+                    syslog.syslog(
+                        syslog.LOG_INFO,
+                        f"Connection closed by invalid user policy {ip_addr} port 22 [preauth]",
+                    )
+        except Exception as e:
+            sys.stderr.write(
+                "[sshcop-sshguard] " + _("Bridge error: {err}").format(err=e) + "\n"
+            )
+            sys.exit(1)
+        finally:
+            if self.proc and self.proc.poll() is None:
+                self.proc.terminate()
+            syslog.closelog()
+
+
+def main():
+    bridge = SSHGuardBridge()
+    bridge.run()
+
+
+if __name__ == "__main__":
+    main()

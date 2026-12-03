@@ -1,0 +1,123 @@
+.TH SSHCOP 1 "December 2026" "sshcop 1.0.0" "User Commands"
+.SH NAME
+sshcop \- bidirectional policy engine and intelligent network filter for OpenSSH
+.SH SYNOPSIS
+.B sshcop
+[\fB\-h\fR] [\fB\-v\fR] [\fB\-c\fR \fIFILE\fR]
+{\fB\-i\fR [\fIIP\fR [\fIUSER\fR]] | \fB\-o\fR \fIHOST PORT\fR | \fB\-m\fR \fIHOST\fR [\fIFINGERPRINT\fR [\fIPORT\fR]] | \fB\-e\fR \fIHOST\fR | \fB\-t\fR}
+.SH DESCRIPTION
+.B sshcop
+is a Zero-Trust network policy engine and smart routing proxy for OpenSSH.
+It operates both on inbound connections (via PAM) and outbound connections (via SSH \fBProxyCommand\fR or \fBMatch exec\fR).
+.PP
+For outbound sessions, \fBsshcop\fR merges static VPN/private endpoints with public DNS records, unconditionally discards non-routable/bogon blocks (\fBmulticast\fR, \fBlink_local\fR, \fBdocumentation\fR, \fBreserved\fR, and \fBanycast\fR) along with user-negated ranges, sorts candidate addresses according to RFC and address-family priority rules, probes TCP reachability with a 1-second timeout, and verifies remote host key algorithms and SHA256 fingerprints via \fBssh\-keyscan\fR(1) and \fBssh\-keygen\fR(1) before bridging standard input/output (or chaining through a configured jump bastion).
+.SH OPTIONS
+.TP
+.BR \-h ", " \-\-help
+Show the help message and exit.
+.TP
+.BR \-v ", " \-\-version
+Show program version number and exit.
+.TP
+.BR \-c ", " \-\-config " " \fIFILE\fR
+Path to the primary YAML configuration file (default: \fI/etc/sshcop/config.yaml\fR).
+Drop-in snippets in \fI/etc/sshcop/conf.d/*.yaml\fR are loaded automatically.
+In outbound, match, explain, and check modes, settings are merged with \fI~/.config/sshcop/config.yaml\fR if present without allowing system policies to be overridden.
+.TP
+.BR \-i ", " \-\-inbound " " [\fIIP\fR " " [\fIUSER\fR]]
+Validate an inbound SSH connection. Reads the client address and target username from the \fBPAM_RHOST\fR and \fBPAM_USER\fR environment variables or the optional positional arguments. Exits with status 0 if allowed, or 1 if denied. User-level configurations are ignored in this mode.
+.TP
+.BR \-o ", " \-\-outbound " " \fIHOST\fR " " \fIPORT\fR
+Act as an OpenSSH \fBProxyCommand\fR. Resolves, prioritizes, probes, and validates \fIHOST\fR:\fIPORT\fR against outbound policies and endpoint definitions, then bridges stdio to the selected TCP socket (or chains via \fBssh \-W\fR if a \fBjump\fR bastion is configured).
+.TP
+.BR \-m ", " \-\-match " " \fIHOST\fR " " [\fIFINGERPRINT\fR " " [\fIPORT\fR]]
+Probe TCP reachability (1-second timeout) and optionally verify the remote SSH host key fingerprint on \fIHOST\fR (default port: 22). Intended for OpenSSH \fBMatch exec\fR directives. Note that \fIPORT\fR must be supplied as the third positional argument after \fIFINGERPRINT\fR. Exits with status 0 on success, or 1 on failure.
+.TP
+.BR \-e ", " \-\-explain " " \fIHOST\fR
+Audit DNS and static endpoint resolution, priority scoring, discarded addresses, jump bastion settings, and both inbound and outbound policy evaluations for \fIHOST\fR without opening a persistent session.
+.TP
+.BR \-t ", " \-\-check
+Validate YAML syntax, CIDR definitions, built-in/custom network tokens, endpoint jump settings, and GeoIP database availability across all loaded configuration files. Exits with status 0 if valid, or 1 if errors are found.
+.SH PAM INTEGRATION
+To enforce inbound filtering on incoming SSH sessions, ensure \fBsshd\fR(8) has \fBUsePAM yes\fR enabled in \fI/etc/ssh/sshd_config\fR.
+.PP
+Edit \fI/etc/pam.d/sshd\fR and insert \fBpam_exec.so\fR at the very top of the \fBauth\fR stack, before \fBsubstack password-auth\fR or \fBinclude system-auth\fR:
+.PP
+.RS
+.nf
+#%PAM-1.0
+auth       requisite    pam_exec.so quiet /usr/bin/sshcop \-i
+auth       substack     password-auth
+auth       include      postlogin
+.fi
+.RE
+.PP
+How \fBpam_exec\fR(8) interacts with \fBsshcop\fR:
+.IP \(bu 2
+\fBEnvironment variables:\fR \fBpam_exec.so\fR sets \fBPAM_RHOST\fR to the connecting client IP address and \fBPAM_USER\fR to the target local account, which \fBsshcop \-i\fR reads automatically when no explicit positional arguments are passed.
+.IP \(bu 2
+\fBControl flag (requisite):\fR If \fBsshcop\fR denies the address or user and exits with status 1, PAM immediately aborts the authentication stack without executing subsequent password or key verification modules. Exit status 0 allows authentication to continue.
+.IP \(bu 2
+\fBQuiet flag:\fR Prevents \fBpam_exec.so\fR from emitting error text to the remote client upon non-zero exit.
+.IP \(bu 2
+\fBPolicy isolation:\fR User-level overrides in \fI~/.config/sshcop/config.yaml\fR are ignored in inbound mode; only \fI/etc/sshcop/config.yaml\fR and \fI/etc/sshcop/conf.d/*.yaml\fR are evaluated. Loopback addresses (\fB127.0.0.0/8\fR, \fB::1\fR) are always permitted, while multicast and unspecified addresses are unconditionally denied.
+.PP
+Before enabling this rule on remote or cloud systems, verify that trusted administrative subnets, VPN ranges, or GeoIP country codes are configured under \fBallow-in\fR in \fI/etc/sshcop/config.yaml\fR (which defaults to private \fBrfc4193\fR and \fBrfc1918\fR networks only) to avoid administrative lockout.
+.PP
+For session-level filesystem isolation (ephemeral \fBtmpfs\fR home directories via \fBpam_namespace\fR(8), \fBsystemd\-homed\fR(8), or OpenSSH \fBChrootDirectory\fR jails), refer to the example configurations shipped in \fI/usr/share/doc/sshcop/examples/\fR.
+.SH LOGGING
+All policy decisions and configuration errors are logged via \fBsyslog\fR(3) under the \fBLOG_AUTH\fR facility with program tag \fBsshcop\fR (\fBINBOUND ALLOWED\fR, \fBINBOUND DENIED\fR, \fBOUTBOUND ALLOWED\fR, \fBOUTBOUND DENIED\fR), forwarding automatically to \fBsystemd\-journald\fR(8) and enabling integration with Fail2Ban, CrowdSec, or SSHGuard.
+.SH FILES
+.TP
+.I /etc/sshcop/config.yaml
+System-wide configuration file.
+.TP
+.I /etc/sshcop/conf.d/*.yaml
+Optional modular system-wide drop-in configuration snippets.
+.TP
+.I ~/.config/sshcop/config.yaml
+Optional per-user overrides for \fBendpoints\fR, \fBlists\fR, \fBprefer\fR, and \fBallow-out\fR (cannot weaken system rules).
+.TP
+.I /usr/share/GeoIP/GeoLite2-Country.mmdb
+MaxMind GeoLite2 Country database used for ISO country-code filtering.
+.TP
+.I /usr/share/doc/sshcop/examples/
+Reference templates for \fBpam_namespace\fR(8) ephemeral homes and \fBsshd_config\fR(5) chroot jails.
+.SH EXIT STATUS
+.TP
+.B 0
+Connection or probe allowed / configuration valid / command succeeded.
+.TP
+.B 1
+Connection denied by policy, unreachable host, invalid host key, or configuration error.
+.SH EXAMPLES
+.TP
+Validate configuration files before reloading services:
+.B sshcop \-\-check
+.TP
+Audit routing priority and inbound/outbound rules for a host:
+.B sshcop \-e example.com
+.TP
+Test inbound policy evaluation manually for a specific client IP and user:
+.B sshcop \-i 203.0.113.10 deploy
+.TP
+Configure OpenSSH client globally (\fI/etc/ssh/ssh_config.d/60-ekaaty-sshcop.conf\fR):
+.nf
+Host *
+    ProxyCommand /usr/bin/sshcop \-o %h %p
+.fi
+.TP
+Configure PAM for inbound SSH filtering (\fI/etc/pam.d/sshd\fR):
+.nf
+auth requisite pam_exec.so quiet /usr/bin/sshcop \-i
+.fi
+.SH AUTHOR
+Written by Christian Tosta <tosta@ekaaty.com>.
+.SH LICENSE
+GPL-3.0-only
+.SH SEE ALSO
+.BR sshcop.yaml (5),
+.BR ssh_config (5),
+.BR sshd_config (5),
+.BR pam_exec (8),
+.BR pam_namespace (8)

@@ -1,0 +1,2 @@
+recursive-include po *.pot *.po
+prune dist
