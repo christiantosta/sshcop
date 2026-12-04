@@ -1,4 +1,6 @@
-%{!?pkg_version: %global pkg_version 1.0.0}
+%{!?pkg_version: %global pkg_version 1.1.0}
+
+%global packager "Ekaaty Build System <packaging@ekaaty.com>"
 
 Name:           sshcop
 Version:        %{pkg_version}
@@ -96,6 +98,9 @@ rm -rf %{buildroot}%{_prefix}/etc
 %files -f %{pyproject_files} -f %{name}.lang
 %license GPL-3.0-only.txt
 %doc README.md examples/
+%dir %{_datadir}/%{name}
+%dir %{_datadir}/%{name}/schemas
+%{_datadir}/%{name}/schemas/config.schema.json
 %{_docdir}/sshcop/sast-report.json
 %{_docdir}/sshcop/sca-report.json
 %{_bindir}/sshcop

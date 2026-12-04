@@ -9,7 +9,7 @@ import gettext
 import os
 import sys
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 _BASE_PREFIX = os.path.dirname(os.path.dirname(os.path.abspath(sys.executable)))
 LOCALE_DIR = os.path.join(_BASE_PREFIX, "share", "locale")
