@@ -31,6 +31,11 @@ class CommandLineInterface:
             metavar="FILE",
             help=_("Path to the YAML configuration file (default: {path})").format(path=DEFAULT_CONFIG_PATH)
         )
+        parser.add_argument(
+            "-q", "--quiet",
+            action="store_true",
+            help=_("Suppress human-readable terminal output (rely on exit codes and syslog only)")
+        )
 
         mode = parser.add_mutually_exclusive_group(required=True)
         mode.add_argument(

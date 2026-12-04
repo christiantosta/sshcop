@@ -1,4 +1,4 @@
-%{!?pkg_version: %global pkg_version 1.1.0}
+%{!?pkg_version: %global pkg_version 1.2.0}
 
 %global packager "Ekaaty Build System <packaging@ekaaty.com>"
 

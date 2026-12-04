@@ -5,13 +5,24 @@
 #  SPDX-FileCopyrightText: 2026 Christian Tosta
 #  SPDX-License-Identifier: GPL-3.0-only
 
+import os
+import sys
 import pwd
 import grp
 import ipaddress
+from sshcop import _
 from sshcop.audit import AuditLogger
 
 ADMIN_GROUPS = {"wheel", "adm"}
 NOLOGIN_SHELLS = {"/sbin/nologin", "/usr/sbin/nologin", "/bin/false", "/usr/bin/false"}
+
+
+def _is_interactive_tty(quiet=False):
+    if quiet:
+        return False
+    if os.environ.get("PAM_RHOST") or os.environ.get("PAM_SERVICE"):
+        return False
+    return sys.stdout.isatty()
 
 
 class InboundPolicy:
@@ -20,6 +31,12 @@ class InboundPolicy:
         self.matcher = matcher
         self.resolver = resolver
         self.audit = logger or AuditLogger()
+
+    def _emit(self, allowed, message, quiet=False):
+        if not _is_interactive_tty(quiet):
+            return
+        stream = sys.stdout if allowed else sys.stderr
+        print(message, file=stream)
 
     def is_network_allowed(self, ip_obj):
         if ip_obj.is_loopback:
@@ -83,16 +100,29 @@ class InboundPolicy:
 
         return True
 
-    def evaluate(self, rhost, ruser=None):
+    def evaluate(self, rhost, ruser=None, quiet=False):
         try:
             ip_obj = ipaddress.ip_address(str(rhost).strip())
         except ValueError:
             self.audit.warning(f"INBOUND DENIED: invalid IP '{rhost}'")
+            self._emit(
+                False,
+                _("DENIED: invalid IP '{ip}'").format(ip=rhost),
+                quiet=quiet,
+            )
             return False
 
+        user_label = ruser or "unknown"
         if not self.is_network_allowed(ip_obj):
             self.audit.warning(
-                f"INBOUND DENIED: {ip_obj} (user={ruser or 'unknown'}) blocked by network policy"
+                f"INBOUND DENIED: {ip_obj} (user={user_label}) blocked by network policy"
+            )
+            self._emit(
+                False,
+                _("DENIED: {ip} (user={user}) - blocked by network policy").format(
+                    ip=ip_obj, user=user_label
+                ),
+                quiet=quiet,
             )
             return False
 
@@ -100,7 +130,19 @@ class InboundPolicy:
             self.audit.warning(
                 f"INBOUND DENIED: user '{ruser}' from {ip_obj} blocked by user policy"
             )
+            self._emit(
+                False,
+                _("DENIED: {ip} (user={user}) - blocked by user policy").format(
+                    ip=ip_obj, user=user_label
+                ),
+                quiet=quiet,
+            )
             return False
 
-        self.audit.info(f"INBOUND ALLOWED: {ip_obj} (user={ruser or 'unknown'})")
+        self.audit.info(f"INBOUND ALLOWED: {ip_obj} (user={user_label})")
+        self._emit(
+            True,
+            _("ALLOWED: {ip} (user={user})").format(ip=ip_obj, user=user_label),
+            quiet=quiet,
+        )
         return True

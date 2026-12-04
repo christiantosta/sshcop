@@ -48,7 +48,7 @@ def main():
             sys.stderr.write("[sshcop] " + _("Source IP address not provided") + "\n")
             sys.exit(1)
         policy = InboundPolicy(cfg, matcher, resolver, logger=audit)
-        sys.exit(0 if policy.evaluate(rhost, ruser=ruser) else 1)
+        sys.exit(0 if policy.evaluate(rhost, ruser=ruser, quiet=args.quiet) else 1)
 
     elif args.outbound:
         proxy = OutboundProxy(cfg, matcher, resolver, logger=audit)
@@ -74,7 +74,7 @@ def main():
             sys.exit(1)
         proxy = OutboundProxy(cfg, matcher, resolver, logger=audit)
         host_matcher = HostMatcher(proxy, resolver, logger=audit)
-        sys.exit(0 if host_matcher.probe(host, expected_fp=fp, port=port) else 1)
+        sys.exit(0 if host_matcher.probe(host, expected_fp=fp, port=port, quiet=args.quiet) else 1)
 
     elif args.explain:
         inbound = InboundPolicy(cfg, matcher, resolver, logger=audit)
