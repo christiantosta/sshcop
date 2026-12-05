@@ -12,19 +12,23 @@ build-backend = "setuptools.build_meta"
 name = "sshcop"
 dynamic = ["version"]
 authors = [
-    { name = "Christian Tosta", email = "tosta@ekaaty.com" }
+    { name = "Christian Tosta" }
 ]
 description = "Policy engine and intelligent network filter for SSH connections"
 license = "GPL-3.0-only"
 requires-python = ">=3.9"
 dependencies = [
+    "jsonschema",
     "PyYAML",
     "geoip2",
 ]
 
+[project.urls]
+Homepage = "https://github.com/christiantosta/sshcop"
+Issues = "https://github.com/christiantosta/sshcop/issues"
+
 [project.scripts]
 sshcop = "sshcop.main:main"
-tests = "tests.run_tests:main"
 
 [tool.setuptools]
 script-files = ["integrations/sshguard/sshcop-sshguard"]
@@ -64,6 +68,9 @@ sshcop = ["setuptools"]
 testpaths = ["tests"]
 markers = [
     "online: tests that require external network access",
+    "offline: tests that not require external network access",
+    "security: SAST, SCA analysis and SBOM profile extraction",
+    "fast: tests that runs fast",
 ]
 
 [tool.bandit]

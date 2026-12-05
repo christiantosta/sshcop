@@ -1,12 +1,24 @@
+# -*- coding: utf-8 -*-
+## @file tests/test_security_sast_analysis.py
+#  @brief Offline Bandit static application security testing (SAST) check.
+#
+#  SPDX-FileCopyrightText: 2026 Christian Tosta
+#  SPDX-License-Identifier: GPL-3.0-only
+
 import json
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
+pytestmark = pytest.mark.security
+
 ROOT_DIR = Path(__file__).resolve().parent.parent
-DIST_DIR = ROOT_DIR / "dist"
+DIST_DIR = ROOT_DIR / "doc"
 
 
+@pytest.mark.offline
 def test_bandit_sast_clean() -> None:
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     report_path = DIST_DIR / "sast-report.json"

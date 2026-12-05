@@ -1,2 +1,11 @@
-recursive-include po *.pot *.po
 prune dist
+prune rpmbuild
+include README.md
+recursive-include config *.yaml
+recursive-include schemas *.json
+recursive-include man *.1 *.5
+recursive-include po *.pot *.po *.sh
+recursive-include examples *
+recursive-include integrations *
+recursive-include tests *.py
+recursive-include doc *.json *.cdx.json

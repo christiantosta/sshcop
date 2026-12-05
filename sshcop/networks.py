@@ -1,10 +1,14 @@
 # -*- coding: utf-8 -*-
 ## @file networks.py
-#  @brief Built-in IANA RFC special-purpose network definitions and IP token matcher.
+#  @brief Built-in IANA RFC special-purpose network definitions, wildcard host matcher, and lazy interface resolver.
 #
 #  SPDX-FileCopyrightText: 2026 Christian Tosta
 #  SPDX-License-Identifier: GPL-3.0-only
 
+import os
+import re
+import socket
+import fnmatch
 import ipaddress
 
 BUILTIN_NETWORKS = {
@@ -132,10 +136,148 @@ ALWAYS_BLOCKED_TOKENS = (
     "anycast",
 )
 
+# Broad RFC/special tokens forbidden inside 'allow' rules (Issue #3 / #6)
+DISALLOWED_ALLOW_TOKENS = frozenset(SPECIAL_TOKENS) | frozenset({"special", "ietf_protocol", "anycast"})
+
+# OpenSSH-style wildcard hostname pattern: exact hostname or '*.domain.tld'
+HOSTNAME_GLOB_RE = re.compile(
+    r"^(\*\.)?[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$"
+)
+
+
+def is_valid_hostname_pattern(pattern):
+    if not isinstance(pattern, str):
+        return False
+    p = pattern.strip().rstrip(".")
+    if not p or len(p) > 253 or p.startswith("."):
+        return False
+    return bool(HOSTNAME_GLOB_RE.match(p))
+
+
+def match_hostname(hostname, patterns):
+    if not hostname or not patterns:
+        return False
+    host = hostname.strip().rstrip(".").lower()
+    for pat in patterns:
+        if not isinstance(pat, str):
+            continue
+        p = pat.strip().rstrip(".").lower()
+        if not p:
+            continue
+        if p.startswith("*."):
+            suffix = p[2:]
+            if host == suffix or host.endswith("." + suffix):
+                return True
+        elif "*" in p:
+            if fnmatch.fnmatchcase(host, p):
+                return True
+        else:
+            if host == p:
+                return True
+    return False
+
+class InterfaceResolver:
+    """Lazy, zero-subprocess Linux interface resolver using kernel fib_trie/if_inet6 + UDP getsockname()."""
+
+    def __init__(self):
+        self._local_ip_to_iface = None
+        self._route_cache = {}
+
+    def _load_local_interfaces(self):
+        if self._local_ip_to_iface is not None:
+            return self._local_ip_to_iface
+
+        mapping = {}
+
+        try:
+            with open("/proc/net/fib_trie", "r", encoding="utf-8") as f:
+                current_iface = None
+                last_ip = None
+                for raw in f:
+                    line = raw.rstrip("\n")
+                    if line and not line.startswith(" "):
+                        current_iface = line.rstrip(":")
+                        last_ip = None
+                        continue
+                    stripped = line.strip()
+                    if stripped.startswith("|-- ") or stripped.startswith("+-- "):
+                        token = stripped[4:].split()[0]
+                        if "/" not in token:
+                            last_ip = token
+                    elif "/32 host LOCAL" in stripped and last_ip and current_iface:
+                        try:
+                            mapping[str(ipaddress.ip_address(last_ip))] = current_iface
+                        except ValueError:
+                            pass
+        except OSError:
+            pass
+
+        try:
+            with open("/proc/net/if_inet6", "r", encoding="utf-8") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 6:
+                        hex_ip, iface = parts[0], parts[5]
+                        if len(hex_ip) == 32:
+                            groups = [hex_ip[i : i + 4] for i in range(0, 32, 4)]
+                            try:
+                                ip_str = str(ipaddress.ip_address(":".join(groups)))
+                                mapping[ip_str] = iface
+                            except ValueError:
+                                pass
+        except OSError:
+            pass
+
+        self._local_ip_to_iface = mapping
+        return mapping
+
+    def get_egress_interface(self, ip_obj):
+        ip_str = str(ip_obj)
+        if ip_str in self._route_cache:
+            return self._route_cache[ip_str]
+
+        local_map = self._load_local_interfaces()
+        if ip_str in local_map:
+            iface = local_map[ip_str]
+            self._route_cache[ip_str] = iface
+            return iface
+
+        family = socket.AF_INET6 if ip_obj.version == 6 else socket.AF_INET
+        iface = None
+        sock = None
+        try:
+            sock = socket.socket(family, socket.SOCK_DGRAM)
+            sock.connect((ip_str, 9))
+            src_ip = str(ipaddress.ip_address(sock.getsockname()[0]))
+            iface = local_map.get(src_ip)
+        except OSError:
+            iface = None
+        finally:
+            if sock is not None:
+                sock.close()
+
+        self._route_cache[ip_str] = iface
+        return iface
+
+    def get_ingress_interface(self, client_ip_obj):
+        ssh_conn = os.environ.get("SSH_CONNECTION", "").split()
+        if len(ssh_conn) >= 3:
+            try:
+                local_dst = str(ipaddress.ip_address(ssh_conn[2]))
+                local_map = self._load_local_interfaces()
+                if local_dst in local_map:
+                    return local_map[local_dst]
+            except ValueError:
+                pass
+        return self.get_egress_interface(client_ip_obj)
+
+
 class NetworkMatcher:
-    def __init__(self, custom_lists=None):
-        self.custom_lists = {}
-        for name, cidrs in (custom_lists or {}).items():
+    def __init__(self, custom_networks=None):
+        self.custom_networks = {}
+        self.iface_resolver = InterfaceResolver()
+
+        for name, cidrs in (custom_networks or {}).items():
             if not isinstance(name, str) or not isinstance(cidrs, list):
                 continue
             parsed = []
@@ -144,30 +286,50 @@ class NetworkMatcher:
                     parsed.append(ipaddress.ip_network(str(net_str).strip(), strict=False))
                 except ValueError:
                     continue
-            self.custom_lists[name.lower().strip()] = tuple(parsed)
+            self.custom_networks[name.lower().strip()] = tuple(parsed)
 
-    def matches_token(self, ip_obj, token):
+    def is_disallowed_allow_token(self, token):
         if not isinstance(token, str):
             return False
-        token = token.lower().strip()
+        clean = token.strip().lstrip("!").lower()
+        return clean in DISALLOWED_ALLOW_TOKENS
 
-        if token == "ipv6":
-            return ip_obj.version == 6
-        if token == "ipv4":
-            return ip_obj.version == 4
-        if token == "special":
-            return any(self.matches_token(ip_obj, t) for t in SPECIAL_TOKENS)
+    def matches_token(self, ip_obj, token, allow_rfc_tokens=True):
+        if not isinstance(token, str):
+            return False
+        raw = token.lower().strip()
+        negated = raw.startswith("!")
+        clean = raw[1:] if negated else raw
 
-        if token in self.custom_lists:
-            return any(ip_obj in net for net in self.custom_lists[token])
-
-        if token in BUILTIN_NETWORKS:
-            return any(ip_obj in net for net in BUILTIN_NETWORKS[token])
-
-        try:
-            return ip_obj in ipaddress.ip_network(token, strict=False)
-        except ValueError:
+        if not allow_rfc_tokens and clean in DISALLOWED_ALLOW_TOKENS:
             return False
 
-    def matches_any(self, ip_obj, tokens):
-        return any(self.matches_token(ip_obj, t) for t in (tokens or []))
+        if clean == "ipv6":
+            matched = ip_obj.version == 6
+        elif clean == "ipv4":
+            matched = ip_obj.version == 4
+        elif clean == "special":
+            matched = any(self.matches_token(ip_obj, t, allow_rfc_tokens=True) for t in SPECIAL_TOKENS)
+        elif clean in self.custom_networks:
+            matched = any(ip_obj in net for net in self.custom_networks[clean])
+        elif clean in BUILTIN_NETWORKS:
+            matched = any(ip_obj in net for net in BUILTIN_NETWORKS[clean])
+        else:
+            try:
+                matched = ip_obj in ipaddress.ip_network(clean, strict=False)
+            except ValueError:
+                return False
+
+        return (not matched) if negated else matched
+
+    def matches_any(self, ip_obj, tokens, allow_rfc_tokens=True):
+        return any(self.matches_token(ip_obj, t, allow_rfc_tokens=allow_rfc_tokens) for t in (tokens or []))
+
+    def matches_network_names(self, ip_obj, network_names):
+        if not network_names:
+            return False
+        for name in network_names:
+            nets = self.custom_networks.get(str(name).lower().strip())
+            if nets and any(ip_obj in net for net in nets):
+                return True
+        return False

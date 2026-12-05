@@ -1,3 +1,9 @@
+## @file .copr/Makefile
+#  @brief Supports creation of SRPM in outdir for COPR builds
+#
+#  SPDX-FileCopyrightText: 2026 Christian Tosta
+#  SPDX-License-Identifier: GPL-3.0-only
+
 .PHONY: srpm clean
 
 MAKEFILE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
@@ -38,6 +44,7 @@ srpm:
 
 clean:
 	rm -rf $(ROOT_DIR)/build \
+	       $(ROOT_DIR)/doc \
 	       $(ROOT_DIR)/dist \
 	       $(ROOT_DIR)/rpmbuild \
 	       $(ROOT_DIR)/*.egg-info \

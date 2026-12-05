@@ -9,15 +9,17 @@ import syslog
 
 
 class AuditLogger:
-    def __init__(self, ident="sshcop", facility=syslog.LOG_AUTH):
+    def __init__(self, ident="sshcop", facility=None):
+        if facility is None:
+            facility = getattr(syslog, "LOG_AUTHPRIV", syslog.LOG_AUTH)
         self.ident = ident
         self.facility = facility
-        self._initialized = False
+        self._opened = False
 
     def _ensure_open(self):
-        if not self._initialized:
+        if not self._opened:
             syslog.openlog(self.ident, syslog.LOG_PID, self.facility)
-            self._initialized = True
+            self._opened = True
 
     @staticmethod
     def _sanitize(msg):

@@ -1,9 +1,18 @@
+# -*- coding: utf-8 -*-
+## @file tests/test_security_extract_sbom.py
+#  @brief Offline PEP 770 CycloneDX SBOM generation and verification test.
+#
+#  SPDX-FileCopyrightText: 2026 Christian Tosta
+#  SPDX-License-Identifier: GPL-3.0-only
+
 import json
 import re
 import subprocess
 import sys
 import tomllib
 from pathlib import Path
+
+import pytest
 import sshcop
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -22,6 +31,8 @@ def _get_project_metadata() -> tuple[str, str]:
     return _normalize_dist_name(name), sshcop.__version__
 
 
+@pytest.mark.offline
+@pytest.mark.security
 def test_generate_pep770_cyclonedx_sbom() -> None:
     name, version = _get_project_metadata()
 

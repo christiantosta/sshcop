@@ -1,15 +1,24 @@
 {
-  "$schema": "https://json-schema.org",
-  "$id": "https://githubusercontent.com",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://githubusercontent.com/christiantosta/sshcop/main/schemas/config.schema.json",
   "title": "SSHCop Configuration Schema",
   "description": "Configuration schema for sshcop bidirectional SSH policy engine (version 2).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["sshd"],
+  "required": [
+    "sshd"
+  ],
   "properties": {
     "version": {
-      "type": ["integer", "string"],
-      "enum": [2, "2", "2.0"],
+      "type": [
+        "integer",
+        "string"
+      ],
+      "enum": [
+        2,
+        "2",
+        "2.0"
+      ],
       "description": "Configuration schema version."
     },
     "sshd": {
@@ -35,15 +44,19 @@
           }
         },
         "prefer": {
-          "type": "object",
-          "description": "Address family/routing priority per network interface (plus 'default').",
-          "additionalProperties": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "$ref": "#/$defs/prefer_token"
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/prefer_token" }
+              }
+            },
+            {
+              "type": "array",
+              "items": { "$ref": "#/$defs/prefer_token" }
             }
-          }
+          ]
         },
         "inbound": {
           "$ref": "#/$defs/inbound_policy"
@@ -86,7 +99,9 @@
     "endpoint": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["addresses"],
+      "required": [
+        "addresses"
+      ],
       "properties": {
         "addresses": {
           "type": "array",
@@ -114,43 +129,63 @@
       "properties": {
         "interfaces": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "hosts": {
           "type": "array",
-          "items": { "$ref": "#/$defs/hostname_pattern" }
+          "items": {
+            "$ref": "#/$defs/hostname_pattern"
+          }
         },
         "networks": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "ranges": {
           "type": "array",
           "items": {
             "anyOf": [
-              { "$ref": "#/$defs/cidr" },
-              { "$ref": "#/$defs/rfc_token" }
+              {
+                "$ref": "#/$defs/cidr"
+              },
+              {
+                "$ref": "#/$defs/rfc_token"
+              }
             ]
           }
         },
         "geoip": {
           "type": "array",
-          "items": { "$ref": "#/$defs/geoip_code" }
+          "items": {
+            "$ref": "#/$defs/geoip_code"
+          }
         },
         "users": {
           "type": "array",
-          "items": { "$ref": "#/$defs/user_pattern" }
+          "items": {
+            "$ref": "#/$defs/user_pattern"
+          }
         }
       }
     },
     "inbound_allow_block": {
       "allOf": [
-        { "$ref": "#/$defs/inbound_rule_block" },
+        {
+          "$ref": "#/$defs/inbound_rule_block"
+        },
         {
           "properties": {
             "ranges": {
               "type": "array",
-              "items": { "$ref": "#/$defs/cidr" }
+              "items": {
+                "$ref": "#/$defs/cidr"
+              }
             }
           }
         }
@@ -160,8 +195,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "deny": { "$ref": "#/$defs/inbound_rule_block" },
-        "allow": { "$ref": "#/$defs/inbound_allow_block" }
+        "deny": {
+          "$ref": "#/$defs/inbound_rule_block"
+        },
+        "allow": {
+          "$ref": "#/$defs/inbound_allow_block"
+        }
       }
     },
     "outbound_rule_block": {
@@ -170,43 +209,63 @@
       "properties": {
         "interfaces": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "hosts": {
           "type": "array",
-          "items": { "$ref": "#/$defs/hostname_pattern" }
+          "items": {
+            "$ref": "#/$defs/hostname_pattern"
+          }
         },
         "networks": {
           "type": "array",
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "ranges": {
           "type": "array",
           "items": {
             "anyOf": [
-              { "$ref": "#/$defs/cidr" },
-              { "$ref": "#/$defs/rfc_token" }
+              {
+                "$ref": "#/$defs/cidr"
+              },
+              {
+                "$ref": "#/$defs/rfc_token"
+              }
             ]
           }
         },
         "geoip": {
           "type": "array",
-          "items": { "$ref": "#/$defs/geoip_code" }
+          "items": {
+            "$ref": "#/$defs/geoip_code"
+          }
         },
         "fingerprints": {
           "type": "array",
-          "items": { "$ref": "#/$defs/bound_fingerprint" }
+          "items": {
+            "$ref": "#/$defs/bound_fingerprint"
+          }
         }
       }
     },
     "outbound_allow_block": {
       "allOf": [
-        { "$ref": "#/$defs/outbound_rule_block" },
+        {
+          "$ref": "#/$defs/outbound_rule_block"
+        },
         {
           "properties": {
             "ranges": {
               "type": "array",
-              "items": { "$ref": "#/$defs/cidr" }
+              "items": {
+                "$ref": "#/$defs/cidr"
+              }
             }
           }
         }
@@ -216,8 +275,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "deny": { "$ref": "#/$defs/outbound_rule_block" },
-        "allow": { "$ref": "#/$defs/outbound_allow_block" }
+        "deny": {
+          "$ref": "#/$defs/outbound_rule_block"
+        },
+        "allow": {
+          "$ref": "#/$defs/outbound_allow_block"
+        }
       }
     }
   }

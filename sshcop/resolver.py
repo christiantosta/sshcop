@@ -1,22 +1,37 @@
 # -*- coding: utf-8 -*-
 ## @file resolver.py
-#  @brief DNS resolution, static endpoint merging, FCrDNS verification, GeoIP lookup, and IP priority sorting.
+#  @brief DNS resolution, static endpoint merging, per-interface sorting, FCrDNS, and GeoIP lookup (v2).
 #
 #  SPDX-FileCopyrightText: 2026 Christian Tosta
 #  SPDX-License-Identifier: GPL-3.0-only
 
+import os
 import socket
+import sysconfig
 import ipaddress
 import geoip2.database
-from sshcop.networks import ALWAYS_BLOCKED_TOKENS
+from sshcop.networks import ALWAYS_BLOCKED_TOKENS, match_hostname
 
-GEOIP_DB_PATH = "/usr/share/GeoIP/GeoLite2-Country.mmdb"
+_DATA_PREFIX = sysconfig.get_path("data") or "/usr"
+_DEFAULT_GEOIP_DB = os.path.join(_DATA_PREFIX, "share", "GeoIP", "GeoLite2-Country.mmdb")
+if not os.path.isfile(_DEFAULT_GEOIP_DB):
+    _DEFAULT_GEOIP_DB = os.path.join("/usr", "share", "GeoIP", "GeoLite2-Country.mmdb")
+
+GEOIP_DB_PATH = os.environ.get("SSHCOP_GEOIP_DB") or _DEFAULT_GEOIP_DB
 
 
 class HostResolver:
     def __init__(self, matcher, prefer_rules=None, endpoints=None, geoip_db=GEOIP_DB_PATH):
         self.matcher = matcher
-        self.prefer_rules = prefer_rules or ["ipv6", "ipv4"]
+        if isinstance(prefer_rules, dict):
+            self.prefer_map = {str(k): list(v) for k, v in prefer_rules.items() if isinstance(v, list)}
+            self.prefer_map.setdefault("default", ["ipv6", "ipv4"])
+        elif isinstance(prefer_rules, list):
+            self.prefer_map = {"default": list(prefer_rules)}
+        else:
+            self.prefer_map = {"default": ["ipv6", "ipv4"]}
+
+        self._has_iface_prefer = any(k != "default" for k in self.prefer_map)
         self.endpoints = {
             k.rstrip(".").lower().strip(): v
             for k, v in (endpoints or {}).items()
@@ -28,10 +43,9 @@ class HostResolver:
         clean = hostname.rstrip(".").lower().strip()
         return self.endpoints.get(clean, {})
 
-    def _expand_prefer_rules(self):
-        rules = [self.prefer_rules] if isinstance(self.prefer_rules, str) else self.prefer_rules
+    def _expand_rules_list(self, rules):
         expanded = []
-        for r in rules:
+        for r in rules or []:
             if not isinstance(r, str):
                 continue
             r_clean = r.strip()
@@ -50,12 +64,18 @@ class HostResolver:
         allow_tokens = [r for r in expanded if not r.startswith("!")]
         return allow_tokens, deny_tokens
 
+    def _get_rules_for_ip(self, ip_obj):
+        if self._has_iface_prefer:
+            iface = self.matcher.iface_resolver.get_egress_interface(ip_obj)
+            if iface and iface in self.prefer_map:
+                return self._expand_rules_list(self.prefer_map[iface])
+        return self._expand_rules_list(self.prefer_map.get("default", ["ipv6", "ipv4"]))
+
     def resolve_and_sort(self, hostname, return_details=False):
         hostname = str(hostname).strip()
         if not hostname:
             return ([], []) if return_details else []
 
-        allow_tokens, deny_tokens = self._expand_prefer_rules()
         raw_ip_set = set()
 
         # 1. Load static/VPN addresses defined in endpoints (if any)
@@ -81,6 +101,8 @@ class HostResolver:
         discarded_ips = []
 
         for ip_obj in raw_ip_set:
+            allow_tokens, deny_tokens = self._get_rules_for_ip(ip_obj)
+
             matched_deny = next(
                 (dt for dt in deny_tokens if self.matcher.matches_token(ip_obj, dt)),
                 None
@@ -106,37 +128,51 @@ class HostResolver:
         return [item[1] for item in valid_ips]
 
     def verify_fcrdns(self, ip_obj, hosts):
-        for h in (hosts or []):
-            if not isinstance(h, str):
-                continue
-            h_clean = h.rstrip(".").lower().strip()
-            if not h_clean:
-                continue
+        patterns = [h.strip() for h in (hosts or []) if isinstance(h, str) and h.strip()]
+        if not patterns:
+            return False
 
-            if h_clean.startswith("."):
-                try:
-                    ptr_raw, _, _ = socket.gethostbyaddr(str(ip_obj))
-                    ptr_name = ptr_raw.rstrip(".").lower()
-                    base_domain = h_clean.lstrip(".")
-                    if ptr_name.endswith(h_clean) or ptr_name == base_domain:
-                        if ip_obj in self.resolve_and_sort(ptr_name):
-                            return True
-                except (socket.herror, socket.gaierror):
-                    continue
-            else:
-                if ip_obj in self.resolve_and_sort(h_clean):
-                    return True
+        wildcard_patterns = [p for p in patterns if "*" in p]
+        exact_patterns = [p for p in patterns if "*" not in p]
+
+        for h in exact_patterns:
+            if ip_obj in self.resolve_and_sort(h.rstrip(".").lower()):
+                return True
+
+        if wildcard_patterns:
+            try:
+                ptr_raw, _, _ = socket.gethostbyaddr(str(ip_obj))
+                ptr_name = ptr_raw.rstrip(".").lower()
+                if match_hostname(ptr_name, wildcard_patterns):
+                    if ip_obj in self.resolve_and_sort(ptr_name):
+                        return True
+            except (socket.herror, socket.gaierror):
+                pass
+
         return False
+
+    def lookup_geoip_country(self, ip_obj):
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local:
+            return None
+        try:
+            with geoip2.database.Reader(self.geoip_db) as reader:
+                response = reader.country(str(ip_obj))
+                iso = (response.country.iso_code or "").lower()
+                return iso or None
+        except Exception:
+            return None
+
+    def matches_geoip_any(self, ip_obj, countries):
+        if not countries:
+            return False
+        iso = self.lookup_geoip_country(ip_obj)
+        if not iso:
+            return False
+        return iso in [str(c).lower().strip() for c in countries]
 
     def check_geoip(self, ip_obj, allowed_countries):
         if not allowed_countries:
             return True
         if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local:
             return True
-        try:
-            with geoip2.database.Reader(self.geoip_db) as reader:
-                response = reader.country(str(ip_obj))
-                iso = (response.country.iso_code or "").lower()
-                return iso in [str(c).lower().strip() for c in allowed_countries]
-        except Exception:
-            return False
+        return self.matches_geoip_any(ip_obj, allowed_countries)

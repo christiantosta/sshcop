@@ -1,4 +1,6 @@
-.TH SSHCOP.YAML 5 "December 2026" "sshcop 1.0.0" "File Formats"
+.\" SPDX-FileCopyrightText: 2026 Christian Tosta
+.\" SPDX-License-Identifier: GPL-3.0-only
+.TH SSHCOP.YAML 5 "2026-12-04" "sshcop 2.0.0" "File Formats"
 .SH NAME
 sshcop.yaml \- configuration file format for sshcop
 .SH SYNOPSIS
@@ -8,109 +10,127 @@ sshcop.yaml \- configuration file format for sshcop
 .br
 .I ~/.config/sshcop/config.yaml
 .SH DESCRIPTION
-.B sshcop
-reads its policy and routing rules from YAML files (maximum size 1 MiB per file) whose root mapping contains the \fBsshd\fR key.
-System drop-in files in \fI/etc/sshcop/conf.d/\fR (matching \fB*.yaml\fR or \fB*.yml\fR) are loaded in lexical order after \fI/etc/sshcop/config.yaml\fR.
+.B sshcop.yaml
+defines network groups, static host endpoints, address family sorting preferences, and bidirectional
+.B inbound
+and
+.B outbound
+access control policies for
+.BR sshcop (1).
 .PP
-When running in non-inbound modes, user-level rules from \fI~/.config/sshcop/config.yaml\fR are merged additively without allowing system-defined lists, endpoints, negations, or outbound restrictions to be overridden.
-.SH SECTIONS
+System configuration files must be regular files owned by UID 0, not group- or world-writable (mode 0644 or 0600), and smaller than 1 MiB.
+All policy sections follow a strict
+.B deny-before-allow
+evaluation order.
+.SH TOP-LEVEL STRUCTURE
+All settings reside under the top-level
+.B sshd
+mapping:
 .TP
-.B lists
-A mapping of custom list names to lists of IPv4 or IPv6 CIDR blocks. Defined names can be referenced as tokens in \fBprefer\fR, \fBallow-in.ranges\fR, and \fBallow-out.ranges\fR.
+.B networks
+A mapping of user-defined network group names to lists of IPv4/IPv6 CIDR blocks.
 .TP
 .B endpoints
-A mapping of target hostnames to static endpoint definitions. Each endpoint entry supports:
+A mapping of static hostnames to endpoint definitions containing:
 .RS
-.IP \(bu 2
-\fBaddresses\fR: List of IPv4/IPv6 addresses (e.g., private VPN IPs not published in public DNS) merged with DNS results prior to priority sorting.
-.IP \(bu 2
-\fBjump\fR: Optional exact hostname or IP address of a bastion host used to reach internal endpoints via \fBssh \-W\fR (disabled by default; URLs and wildcards are rejected).
-.IP \(bu 2
-\fBcyphers\fR: Allowed host key algorithms for this specific endpoint (overrides \fBallow-out.cyphers\fR).
-.IP \(bu 2
-\fBfingerprints\fR: Allowed SHA256 host key fingerprints for this specific endpoint (overrides \fBallow-out.fingerprints\fR).
+.TP
+.B addresses
+List of IPv4 or IPv6 addresses to try in addition to DNS resolution.
+.TP
+.B jump_host
+Optional bastion hostname or IP address used to reach this endpoint via \fBssh \-W\fR.
+.TP
+.B fingerprints
+List of expected host key fingerprints formatted as \fI<algo>:SHA256:<digest>\fR (for example, \fBed25519:SHA256:...\fR).
 .RE
 .TP
 .B prefer
-An ordered list of network tokens defining candidate sorting priority and exclusions (defaults to \fB[ipv6, ipv4]\fR if omitted). Tokens prefixed with \fB!\fR (which must be quoted in YAML, e.g., \fB"!rfc6598"\fR) immediately discard matching addresses.
-.PP
-Note: \fBmulticast\fR, \fBlink_local\fR, \fBdocumentation\fR, \fBreserved\fR, and \fBanycast\fR ranges are unconditionally blocked by the resolver engine regardless of \fBprefer\fR settings.
-.RS
-.PP
-Built-in tokens include:
-.IP \(bu 2
-\fBipv6\fR, \fBipv4\fR: Address family match.
-.IP \(bu 2
-\fBipv6_only\fR, \fBipv4_only\fR: Shorthands expanding to \fB[ipv6, "!ipv4"]\fR and \fB[ipv4, "!ipv6"]\fR.
-.IP \(bu 2
-\fBrfc4193\fR: IPv6 Unique Local Addresses (\fBfc00::/7\fR).
-.IP \(bu 2
-\fBrfc1918\fR: Private IPv4 networks (\fB10.0.0.0/8\fR, \fB172.16.0.0/12\fR, \fB192.168.0.0/16\fR).
-.IP \(bu 2
-\fBrfc6598\fR: Carrier-Grade NAT (\fB100.64.0.0/10\fR).
-.IP \(bu 2
-\fBloopback\fR: Loopback and unspecified ranges (\fB0.0.0.0/8\fR, \fB127.0.0.0/8\fR, \fB::/128\fR, \fB::1/128\fR).
-.IP \(bu 2
-\fBlink_local\fR: Link-local ranges (\fB169.254.0.0/16\fR, \fBfe80::/10\fR).
-.IP \(bu 2
-\fBmulticast\fR: Multicast and broadcast ranges (\fB224.0.0.0/4\fR, \fB255.255.255.255/32\fR, \fBff00::/8\fR).
-.IP \(bu 2
-\fBdocumentation\fR: IANA documentation and TEST-NET ranges (RFC 5737 \fB192.0.2.0/24\fR, \fB198.51.100.0/24\fR, \fB203.0.113.0/24\fR; RFC 3849 \fB2001:db8::/32\fR; RFC 9637 \fB3fff::/20\fR).
-.IP \(bu 2
-\fBtransition\fR: IPv4/IPv6 transition, translation, and tunneling ranges (6to4, Teredo, NAT64, AMT, IPv4-mapped).
-.IP \(bu 2
-\fBreserved\fR: IANA reserved, benchmarking, discard, dummy, ORCHID, and SRv6 special-purpose blocks.
-.IP \(bu 2
-\fBietf_protocol\fR: IANA protocol assignment superblocks (\fB192.0.0.0/24\fR and \fB2001::/23\fR).
-.IP \(bu 2
-\fBanycast\fR: IANA protocol anycast addresses (AS112, PCP, TURN, SRP) and common public DNS anycast ranges.
-.IP \(bu 2
-\fBspecial\fR: Aggregate meta-token matching all non-globally-routable special-purpose tokens (\fBrfc4193\fR, \fBrfc1918\fR, \fBrfc6598\fR, \fBloopback\fR, \fBlink_local\fR, \fBmulticast\fR, \fBdocumentation\fR, \fBtransition\fR, and \fBreserved\fR).
-.RE
+A mapping of egress interface names (or \fBdefault\fR) to ordered preference tokens used to sort candidate IP addresses before connecting.
+Supported tokens include \fBipv6\fR, \fBipv4\fR, \fBrfc1918\fR, \fBrfc4193\fR, \fBrfc6598\fR, \fBprivate\fR, \fBpublic\fR, and negated forms prefixed with \fB!\fR (such as \fB!rfc6598\fR), which exclude matching address classes from the candidate list.
 .TP
-.B allow-in
-Policy governing inbound connections evaluated via PAM. Loopback addresses are always allowed, while multicast and unspecified addresses are always denied:
-.RS
-.IP \(bu 2
-\fBranges\fR: List of allowed CIDRs, built-in tokens, or custom list names. By default, restricted to \fBrfc4193\fR and \fBrfc1918\fR to prevent unintended public exposure.
-.IP \(bu 2
-\fBhosts\fR: List of allowed exact hostnames or wildcard domains (prefixed with a dot, e.g., \fBexample.com\fR) verified via Forward-Confirmed reverse DNS (FCrDNS).
-.IP \(bu 2
-\fBusers\fR: List of allowed or negated users and \fB@group\fR names (e.g., \fB@developers\fR, \fBdeploy\fR, \fB!guest\fR). After network validation succeeds, members of \fBwheel\fR and \fBadm\fR are always permitted. When omitted or empty, non-administrative system accounts (\fBUID < 1000\fR or \fBnologin\fR shell) are blocked by default.
-.IP \(bu 2
-\fBgeoip\fR: List of allowed ISO 3166-1 alpha-2 country codes (e.g., \fB[br, us]\fR). Private, loopback, and link-local addresses bypass GeoIP checks.
-.RE
+.B geoip_db
+Optional filesystem path to a MaxMind GeoLite2 Country \fI.mmdb\fR database.
 .TP
-.B allow-out
-Policy governing outbound connections evaluated via \fBProxyCommand\fR:
-.RS
-.IP \(bu 2
-\fBcyphers\fR: Allowed remote host key algorithms (supports shorthand aliases \fBed25519\fR, \fBrsa\fR, \fBecdsa\fR, or full OpenSSH key types such as \fBssh-ed25519\fR).
-.IP \(bu 2
-\fBfingerprints\fR: Global list of allowed SHA256 host key fingerprints.
-.IP \(bu 2
-\fBranges\fR: Allowed destination CIDRs, built-in tokens, or custom list names.
-.IP \(bu 2
-\fBhosts\fR: Allowed destination hostnames or wildcard suffixes (e.g., \fBexample.com\fR).
-.IP \(bu 2
-\fBgeoip\fR: Allowed destination ISO country codes.
-.RE
+.B inbound
+Policy rules applied by \fBsshcop \-i\fR for incoming SSH connections.
+Contains \fBdeny\fR and \fBallow\fR mappings with keys:
+.BR interfaces ,
+.BR hosts " (verified via FCrDNS),"
+.BR networks ,
+.BR ranges ,
+.BR geoip ", and"
+.BR users .
+Within \fBinbound.allow\fR, \fBinterfaces\fR and \fBgeoip\fR act as mandatory perimeter preconditions (\fBAND\fR) and must be paired with at least one matching source selector (\fBnetworks\fR, \fBranges\fR, or \fBhosts\fR).
 .TP
-.B deny
-Default fallback action when no rule matches (typically \fBALL\fR).
-.SH FILES
-.TP
-.I /etc/sshcop/config.yaml
-System-wide configuration file and inline reference template.
-.TP
-.I /etc/sshcop/conf.d/*.yaml
-System-wide modular drop-in snippets.
-.TP
-.I ~/.config/sshcop/config.yaml
-Per-user configuration overrides (ignored in inbound PAM mode).
-.SH AUTHOR
-Written by Christian Tosta <tosta@ekaaty.com>.
+.B outbound
+Policy rules applied by \fBsshcop \-o\fR and \fBsshcop \-m\fR for outgoing SSH connections.
+Contains \fBdeny\fR and \fBallow\fR mappings with keys:
+.BR interfaces ,
+.BR hosts ,
+.BR networks ,
+.BR ranges ,
+.BR geoip ", and"
+.BR fingerprints .
+.SH SECURITY CONSTRAINTS
+.IP \(bu 2
+Broad RFC private/special network tokens (\fBrfc1918\fR, \fBrfc4193\fR, \fBrfc6598\fR, \fBprivate\fR, \fBlink-local\fR, \fBloopback\fR, \fBreserved\fR) are permitted in \fBdeny.ranges\fR, but are forbidden inside \fBinbound.allow.ranges\fR and \fBoutbound.allow.ranges\fR.
+.IP \(bu 2
+Loopback, link-local, multicast, unspecified, and documentation ranges are unconditionally blocked on outbound connections unless explicitly defined in \fBendpoints\fR.
+.IP \(bu 2
+Hostname wildcards must follow standard OpenSSH syntax (\fB*.example.com\fR).
+.IP \(bu 2
+Legacy v1 keys such as \fBsshd.deny\fR are rejected.
+.SH EXAMPLE
+.EX
+sshd:
+  networks:
+    corp-lan:
+      - 2001:db8:10::/48
+      - 198.51.100.0/24
+    corp-vpn:
+      - 10.10.0.0/23
+
+  endpoints:
+    https://example.com:
+      addresses:
+        - 2001:db8:10::1
+        - 203.0.113.10
+      fingerprints:
+        - ed25519:SHA256:abcdef0123456789abcdef0123456789abcdef01234
+    https://example.com:
+      addresses:
+        - 172.16.1.143
+      jump_host: https://example.com
+
+  prefer:
+    default:
+      - rfc4193
+      - rfc1918
+      - ipv6
+      - ipv4
+      - "!rfc6598"
+
+  inbound:
+    deny:
+      geoip: [CN, RU]
+    allow:
+      geoip: [br]
+      networks: [corp-lan, corp-vpn]
+      users: [admin, git]
+
+  outbound:
+    deny:
+      hosts:
+        - "*.untrusted.example"
+    allow:
+      networks:
+        - corp-vpn
+.EE
 .SH SEE ALSO
 .BR sshcop (1),
-.BR pam_exec (8),
-.BR pam_namespace (8)
+.BR ssh_config (5),
+.BR sshd_config (5)
+.SH AUTHOR
+Christian Tosta
+.SH LICENSE
+GNU General Public License v3.0 only (GPL-3.0-only).

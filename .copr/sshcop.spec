@@ -1,4 +1,7 @@
-%{!?pkg_version: %global pkg_version 1.2.0}
+# SPDX-FileCopyrightText: 2026 Christian Tosta
+# SPDX-License-Identifier: GPL-3.0-only
+
+%{!?pkg_version: %global pkg_version 2.0.0}
 
 %global packager "Ekaaty Build System <packaging@ekaaty.com>"
 
@@ -13,6 +16,7 @@ Source0:        %{name}-%{version}.tar.gz
 
 BuildArch:      noarch
 BuildRequires:  python3-devel
+BuildRequires:  python3-jsonschema
 BuildRequires:  python3-pytest
 BuildRequires:  python3-pip
 # Missing RPMs
@@ -20,10 +24,11 @@ BuildRequires:  python3-pip
 #BuildRequires:  python3-cyclonedx-bom
 #BuildRequires:  python3-pip_audit
 BuildRequires:  gettext
+BuildRequires:  systemd-rpm-macros
 
 Requires:       python3-pyyaml
 Requires:       python3-geoip2
-Requires:       geolite2-country
+Requires:       python3-jsonschema
 Requires:       openssh-clients
 Recommends:     geolite2-country
 
@@ -60,49 +65,60 @@ Requires:       sshguard
 Systemd journald bridge service forwarding sshcop inbound policy denials
 to the sshguard daemon for firewall remediation.
 
+
 %prep
 %autosetup
-mv LICENSE GPL-3.0-only.txt
+%{__mv} LICENSE GPL-3.0-only.txt
 %generate_buildrequires
-sed -i -E '/"(pytest|pip-audit|bandit|cyclonedx-bom)[^"]*"/d' pyproject.toml
+%{__sed} -i -E '/"(pytest|pip-audit|bandit|cyclonedx-bom)[^"]*"/d' pyproject.toml
 %pyproject_buildrequires
+
 
 %build
 # Workaround missing RPM BR packages
-pip3 install --user --quiet bandit cyclonedx-bom pip_audit
-export PATH="$HOME/.local/bin:$PATH"
+#pip3 install --user --quiet bandit cyclonedx-bom pip_audit
+#export PATH="$HOME/.local/bin:$PATH"
 %pyproject_wheel
+
+
+%check
+%pytest -v -m "fast"
+
 
 %install
 %pyproject_install
-%{__rm} -f %{buildroot}%{_bindir}/tests
-%{__rm} -rf %{buildroot}%{python3_sitelib}/tests
 %pyproject_save_files sshcop
 
 # Move configuration files installed under /usr/etc by wheel data-files to /etc
-mkdir -p %{buildroot}%{_sysconfdir}/sshcop/conf.d
-cp -a %{buildroot}%{_prefix}/etc/* %{buildroot}%{_sysconfdir}/
-rm -rf %{buildroot}%{_prefix}/etc
+%{__mkdir_p} %{buildroot}%{_sysconfdir}/sshcop/conf.d
+%{__cp} -a %{buildroot}%{_prefix}/etc/* %{buildroot}%{_sysconfdir}/
+%{__rm} -rf %{buildroot}%{_prefix}/etc
+
+# Ensure systemd unit resides in %%{_unitdir}
+if [ -d "%{buildroot}%{_prefix}/lib/systemd/system" ] \
+  && [ "%{buildroot}%{_prefix}/lib/systemd/system" != "%{buildroot}%{_unitdir}" ]; then
+    mkdir -p %{buildroot}%{_unitdir}
+    cp -a %{buildroot}%{_prefix}/lib/systemd/system/* %{buildroot}%{_unitdir}/
+    rm -rf %{buildroot}%{_prefix}/lib/systemd/system
+fi
+
+# Remove unwanted files
+%{__rm} -f %{buildroot}%{_bindir}/tests
+%{__rm} -rf %{buildroot}%{python3_sitelib}/tests
 
 %find_lang %{name}
 
-%post sshguard
-%systemd_post sshcop-sshguard.service
-
-%preun sshguard
-%systemd_preun sshcop-sshguard.service
-
-%postun sshguard
-%systemd_postun_with_restart sshcop-sshguard.service
 
 %files -f %{pyproject_files} -f %{name}.lang
 %license GPL-3.0-only.txt
-%doc README.md examples/
+%doc README.md
 %dir %{_datadir}/%{name}
 %dir %{_datadir}/%{name}/schemas
 %{_datadir}/%{name}/schemas/config.schema.json
-%{_docdir}/sshcop/sast-report.json
-%{_docdir}/sshcop/sca-report.json
+%{_docdir}/%{name}/examples/namespace.conf
+%{_docdir}/%{name}/examples/sshd_match_jail.conf
+%{_docdir}/%{name}/sast-report.json
+%{_docdir}/%{name}/sca-report.json
 %{_bindir}/sshcop
 %{_mandir}/man1/sshcop.1*
 %{_mandir}/man5/sshcop.yaml.5*
@@ -110,18 +126,34 @@ rm -rf %{buildroot}%{_prefix}/etc
 %dir %{_sysconfdir}/sshcop/conf.d
 %config(noreplace) %{_sysconfdir}/sshcop/config.yaml
 
+
 %files fail2ban
 %config(noreplace) %{_sysconfdir}/fail2ban/filter.d/sshcop.conf
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/sshcop.conf
+
 
 %files crowdsec
 %config(noreplace) %{_sysconfdir}/crowdsec/acquis.d/sshcop.yaml
 %config(noreplace) %{_sysconfdir}/crowdsec/parsers/s01-parse/sshcop-logs.yml
 %config(noreplace) %{_sysconfdir}/crowdsec/scenarios/sshcop-bf.yaml
 
+
 %files sshguard
 %{_bindir}/sshcop-sshguard
 %{_unitdir}/sshcop-sshguard.service
+
+
+%post sshguard
+%systemd_post sshcop-sshguard.service
+
+
+%preun sshguard
+%systemd_preun sshcop-sshguard.service
+
+
+%postun sshguard
+%systemd_postun_with_restart sshcop-sshguard.service
+
 
 %changelog
 %autochangelog

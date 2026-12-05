@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 ## @file commands/match.py
-#  @brief Host reachability and SSH host key probe for OpenSSH Match exec (--match).
+#  @brief Host reachability and SSH host key probe for OpenSSH Match exec (--match, v2).
 #
 #  SPDX-FileCopyrightText: 2026 Christian Tosta
 #  SPDX-License-Identifier: GPL-3.0-only
@@ -36,7 +36,8 @@ class HostMatcher:
         try:
             host_or_ip = self.proxy.validate_hostname_syntax(host_or_ip)
             ep_cfg = self.resolver.get_endpoint_config(host_or_ip)
-            jump_host = self.proxy._validate_jump_host(ep_cfg.get("jump"))
+            raw_jump = ep_cfg.get("jump_host") or ep_cfg.get("jump")
+            jump_host = self.proxy._validate_jump_host(raw_jump)
         except PermissionError as e:
             self.audit.warning(f"MATCH DENIED: {e}")
             self._emit(False, _("NO MATCH: {host} ({reason})").format(host=host_or_ip, reason=e), quiet=quiet)
@@ -52,7 +53,6 @@ class HostMatcher:
             return False
 
         fps = [expected_fp] if expected_fp else ep_cfg.get("fingerprints")
-        cyphers = ep_cfg.get("cyphers")
         any_authorized = False
 
         for ip_obj in candidates:
@@ -62,7 +62,7 @@ class HostMatcher:
             any_authorized = True
             if jump_host:
                 if self.proxy.verify_remote_key(
-                    str(ip_obj), int(port), extra_fps=fps, extra_cyphers=cyphers, jump_host=jump_host
+                    str(ip_obj), int(port), extra_fps=fps, jump_host=jump_host
                 ):
                     self._emit(
                         True,
@@ -77,7 +77,7 @@ class HostMatcher:
             try:
                 sock = socket.create_connection((str(ip_obj), int(port)), timeout=1.0)
                 sock.close()
-                if self.proxy.verify_remote_key(str(ip_obj), int(port), extra_fps=fps, extra_cyphers=cyphers):
+                if self.proxy.verify_remote_key(str(ip_obj), int(port), extra_fps=fps):
                     self._emit(
                         True,
                         _("MATCH: {host} -> {ip}").format(host=host_or_ip, ip=ip_obj),

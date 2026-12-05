@@ -33,7 +33,11 @@ def main():
         )
         sys.exit(1)
 
-    matcher = NetworkMatcher(cfg.lists)
+    matcher = NetworkMatcher(cfg.networks)
+
+    if args.dump:
+        print(cfg.dump_yaml(), end="")
+        return 0
 
     if args.check:
         checker = ConfigChecker(cfg, matcher)

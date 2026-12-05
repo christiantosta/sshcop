@@ -1,192 +1,396 @@
 # -*- coding: utf-8 -*-
 ## @file config.py
-#  @brief YAML configuration loader, conf.d drop-in merger, and validator for sshcop.
+#  @brief Secure configuration loader, merger, and schema validator for sshcop.
 #
 #  SPDX-FileCopyrightText: 2026 Christian Tosta
 #  SPDX-License-Identifier: GPL-3.0-only
 
+import copy
 import glob
+import json
 import os
 import stat
 import sys
 import yaml
-from sshcop import _
 
-MAX_CONFIG_SIZE = 1024 * 1024  # 1 MiB limit to prevent memory exhaustion
-SYSTEM_CONFD_DIR = "/etc/sshcop/conf.d"
-USER_CONFIG_PATH = os.path.expanduser("~/.config/sshcop/config.yaml")
+from sshcop import _, SCHEMA_PATH, SYSTEM_CONFIG_DIR
+from sshcop.audit import AuditLogger
+
+MAX_CONFIG_SIZE = 1048576  # 1 MiB
+
+
+def _deep_merge_lists(base_list, override_list):
+    """Merge lists where entries prefixed with '!' remove items from base_list."""
+    result = list(base_list)
+    for item in override_list:
+        if isinstance(item, str) and item.startswith("!"):
+            target = item[1:]
+            result = [x for x in result if x != target]
+        elif item not in result:
+            result.append(item)
+    return result
+
+
+def _merge_dicts(base, override):
+    """Deep merge override dict into base dict supporting '!' list negations."""
+    merged = copy.deepcopy(base)
+    for key, val in override.items():
+        if key not in merged:
+            if isinstance(val, list):
+                merged[key] = [
+                    x for x in val if not (isinstance(x, str) and x.startswith("!"))
+                ]
+            else:
+                merged[key] = copy.deepcopy(val)
+        elif isinstance(merged[key], dict) and isinstance(val, dict):
+            merged[key] = _merge_dicts(merged[key], val)
+        elif isinstance(merged[key], list) and isinstance(val, list):
+            merged[key] = _deep_merge_lists(merged[key], val)
+        else:
+            merged[key] = copy.deepcopy(val)
+    return merged
+
+
+def _normalize_prefer(prefer_raw):
+    """Normalize sshd.prefer into a dict mapping interface name (or 'default') to rule list."""
+    if not prefer_raw:
+        return {}
+    if isinstance(prefer_raw, list):
+        return {"default": list(prefer_raw)}
+    if isinstance(prefer_raw, dict):
+        normalized = {}
+        for iface, rules in prefer_raw.items():
+            if isinstance(rules, list):
+                normalized[str(iface)] = list(rules)
+        return normalized
+    return {}
 
 
 class Config:
-    def __init__(self, path="/etc/sshcop/config.yaml", load_user_config=True, confd_dir=SYSTEM_CONFD_DIR):
-        self.path = path
-        self.confd_dir = confd_dir
-        self.strict_system = not load_user_config
-        self.warnings = []
-        self.loaded_files = [self.path]
+    def __init__(self, config_path=None, load_user_config=True, audit_logger=None):
+        self.audit = audit_logger or AuditLogger()
+        self.default_sys_path = os.path.join(SYSTEM_CONFIG_DIR, "config.yaml")
+        self.custom_paths = self._parse_config_paths(config_path)
+        self.config_path = self.custom_paths[0] if self.custom_paths else self.default_sys_path
+        self.load_user_config = load_user_config
+        self.loaded_files = []
+        self.sshd = {}
+        self._load()
 
-        self.raw = self._load_file(self.path, verify_system_perms=self.strict_system)
-        sshd_section = self.raw.get("sshd", {})
-        if not isinstance(sshd_section, dict):
-            raise ValueError(_("Invalid configuration: 'sshd' section must be a mapping."))
-        self.sshd = dict(sshd_section)
+    @staticmethod
+    def _parse_config_paths(config_path):
+        if not config_path:
+            return []
+        raw_items = [config_path] if isinstance(config_path, str) else list(config_path)
+        paths = []
+        for item in raw_items:
+            for part in str(item).split(":"):
+                part = part.strip()
+                if part:
+                    paths.append(os.path.expanduser(part))
+        return paths
 
-        # 1. Merge system drop-in snippets from /etc/sshcop/conf.d/*.{yaml,yml}
-        if self.confd_dir and os.path.isdir(self.confd_dir):
-            self._load_confd_snippets()
+    def _validate_schema(self, raw_doc):
+        try:
+            import jsonschema
+        except ImportError:
+            return
 
-        # 2. Merge user-level overrides without allowing system policies to be overwritten
-        if load_user_config and os.path.isfile(USER_CONFIG_PATH):
-            self.loaded_files.append(USER_CONFIG_PATH)
-            user_raw = self._load_file(USER_CONFIG_PATH, verify_system_perms=False)
-            user_sshd = user_raw.get("sshd", {})
-            if isinstance(user_sshd, dict):
-                self._merge_user_config(user_sshd)
+        if not SCHEMA_PATH or not os.path.isfile(SCHEMA_PATH):
+            return
 
-        for warn in self.warnings:
-            sys.stderr.write(f"[sshcop] WARNING: {warn}\n")
+        with open(SCHEMA_PATH, "r", encoding="utf-8") as fh:
+            schema = json.load(fh)
+        jsonschema.validate(instance=raw_doc, schema=schema)
 
-    def _load_file(self, filepath, verify_system_perms=False):
-        with open(filepath, "r", encoding="utf-8") as f:
-            st = os.fstat(f.fileno())
-            if not stat.S_ISREG(st.st_mode):
-                raise ValueError(_("Configuration path {path} is not a regular file.").format(path=filepath))
-            if verify_system_perms:
-                if st.st_uid != 0 or (st.st_mode & stat.S_IWOTH):
-                    raise PermissionError(
-                        _("Insecure permissions or ownership on system config {path}.").format(path=filepath)
-                    )
-            content = f.read(MAX_CONFIG_SIZE + 1)
-            if len(content.encode("utf-8")) > MAX_CONFIG_SIZE:
-                raise ValueError(_("Configuration file {path} exceeds maximum allowed size.").format(path=filepath))
-            data = yaml.safe_load(content) or {}
-            if not isinstance(data, dict):
-                raise ValueError(_("Invalid YAML root structure in {path}.").format(path=filepath))
-            return data
+    def _validate_and_read_yaml(self, path, is_system=True):
+        try:
+            st = os.stat(path)
+        except OSError as exc:
+            self.audit.error(f"Cannot stat configuration file {path}: {exc}")
+            print(
+                _("Error: Cannot access configuration file '{path}': {err}").format(
+                    path=path, err=exc
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-    def _warn(self, message):
-        self.warnings.append(message)
+        if not stat.S_ISREG(st.st_mode):
+            self.audit.error(f"Configuration path {path} is not a regular file")
+            print(
+                _("Error: Configuration '{path}' is not a regular file.").format(
+                    path=path
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-    def _load_confd_snippets(self):
-        patterns = [
-            os.path.join(self.confd_dir, "*.yaml"),
-            os.path.join(self.confd_dir, "*.yml"),
-        ]
-        files = sorted({f for pat in patterns for f in glob.glob(pat) if os.path.isfile(f)})
-        for snippet_path in files:
-            data = self._load_file(snippet_path, verify_system_perms=self.strict_system)
-            sshd_part = data.get("sshd", {})
-            if not isinstance(sshd_part, dict):
-                raise ValueError(_("Invalid 'sshd' section in {path}.").format(path=snippet_path))
-            self.loaded_files.append(snippet_path)
-            self._merge_system_snippet(sshd_part)
+        if st.st_size > MAX_CONFIG_SIZE:
+            self.audit.error(
+                f"Configuration file {path} exceeds size limit ({st.st_size} > {MAX_CONFIG_SIZE})"
+            )
+            print(
+                _("Error: Configuration '{path}' exceeds 1 MiB size limit.").format(
+                    path=path
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-    def _merge_system_snippet(self, snippet_sshd):
-        if "lists" in snippet_sshd and isinstance(snippet_sshd["lists"], dict):
-            merged = dict(self.lists)
-            merged.update(snippet_sshd["lists"])
-            self.sshd["lists"] = merged
+        is_default_sys = (
+            os.path.abspath(path) == os.path.abspath(self.default_sys_path)
+            or os.path.abspath(path).startswith(
+                os.path.abspath(os.path.join(SYSTEM_CONFIG_DIR, "conf.d")) + os.sep
+            )
+        )
 
-        if "endpoints" in snippet_sshd and isinstance(snippet_sshd["endpoints"], dict):
-            merged = dict(self.endpoints)
-            merged.update(snippet_sshd["endpoints"])
-            self.sshd["endpoints"] = merged
+        if is_default_sys:
+            if st.st_uid != 0:
+                self.audit.error(
+                    f"Security violation: system config {path} not owned by root (uid={st.st_uid})"
+                )
+                print(
+                    _(
+                        "Security Error: System configuration '{path}' must be owned by root (UID 0)."
+                    ).format(path=path),
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                self.audit.error(
+                    f"Security violation: system config {path} has insecure permissions {oct(st.st_mode)}"
+                )
+                print(
+                    _(
+                        "Security Error: System configuration '{path}' must not be group/world writable."
+                    ).format(path=path),
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        elif is_system:
+            uid = os.getuid()
+            if st.st_uid not in (0, uid):
+                self.audit.error(
+                    f"Security violation: custom config {path} not owned by root or current user (uid={st.st_uid})"
+                )
+                print(
+                    _(
+                        "Security Error: Configuration '{path}' must be owned by root or current user."
+                    ).format(path=path),
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+            if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                self.audit.error(
+                    f"Security violation: custom config {path} has insecure permissions {oct(st.st_mode)}"
+                )
+                print(
+                    _(
+                        "Security Error: Configuration '{path}' must not be group/world writable."
+                    ).format(path=path),
+                    file=sys.stderr,
+                )
+                sys.exit(1)
+        else:
+            uid = os.getuid()
+            if st.st_uid != uid:
+                self.audit.warning(
+                    f"Ignoring user config {path}: owner uid {st.st_uid} != current uid {uid}"
+                )
+                return None
+            if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+                self.audit.warning(
+                    f"Ignoring user config {path}: insecure permissions {oct(st.st_mode)}"
+                )
+                return None
 
-        if "prefer" in snippet_sshd and isinstance(snippet_sshd["prefer"], (list, str)):
-            self.sshd["prefer"] = snippet_sshd["prefer"]
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = yaml.safe_load(fh)
+        except Exception as exc:
+            self.audit.error(f"YAML parse error in {path}: {exc}")
+            print(
+                _("Error: Failed to parse YAML in '{path}': {err}").format(
+                    path=path, err=exc
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-        for policy_key in ("allow-in", "allow-out"):
-            if policy_key in snippet_sshd and isinstance(snippet_sshd[policy_key], dict):
-                base_policy = dict(self.sshd.get(policy_key) or {})
-                for sub_k, sub_v in snippet_sshd[policy_key].items():
-                    if isinstance(base_policy.get(sub_k), list) and isinstance(sub_v, list):
-                        combined = list(base_policy[sub_k])
-                        for item in sub_v:
-                            if item not in combined:
-                                combined.append(item)
-                        base_policy[sub_k] = combined
-                    else:
-                        base_policy[sub_k] = sub_v
-                self.sshd[policy_key] = base_policy
+        if data is None:
+            return {}
 
-    def _merge_user_config(self, user_sshd):
-        if "allow-in" in user_sshd:
-            self._warn(_("'allow-in' in user config is ignored; system policy enforced."))
+        if not isinstance(data, dict):
+            self.audit.error(f"Root YAML structure in {path} must be a mapping")
+            print(
+                _("Error: Root YAML structure in '{path}' must be a mapping.").format(
+                    path=path
+                ),
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
-        if "lists" in user_sshd and isinstance(user_sshd["lists"], dict):
-            merged_lists = dict(self.lists)
-            for name, cidrs in user_sshd["lists"].items():
-                if name in merged_lists:
-                    self._warn(
-                        _("Conflict in 'lists.{name}': system definition preserved.").format(name=name)
-                    )
+        sshd_sec = data.get("sshd")
+        if sshd_sec is None:
+            return {}
+        if not isinstance(sshd_sec, dict):
+            self.audit.error(f"'sshd' key in {path} must be a mapping")
+            raise ValueError(
+                _("Error: 'sshd' key in '{path}' must be a mapping.").format(path=path)
+            )
+
+        if "deny" in sshd_sec:
+            self.audit.error(
+                f"Legacy v1 'sshd.deny' key detected in {path}; v2 schema required"
+            )
+            raise ValueError(
+                _(
+                    "Error: Legacy 'sshd.deny' key found in '{path}'. "
+                    "Migrate to v2 schema ('sshd.inbound' and 'sshd.outbound')."
+                ).format(path=path)
+            )
+
+        if "prefer" in sshd_sec:
+            sshd_sec = copy.deepcopy(sshd_sec)
+            sshd_sec["prefer"] = _normalize_prefer(sshd_sec["prefer"])
+
+        return sshd_sec
+
+    def _load(self):
+        if self.custom_paths:
+            merged = {}
+            for path in self.custom_paths:
+                part_data = self._validate_and_read_yaml(path, is_system=True)
+                self.loaded_files.append(path)
+                merged = _merge_dicts(merged, part_data)
+            self.sshd = merged
+            return
+
+        sys_data = self._validate_and_read_yaml(self.default_sys_path, is_system=True)
+        self.loaded_files.append(self.default_sys_path)
+
+        # Load drop-in snippets when using the default system config path
+        conf_d_dir = os.path.join(SYSTEM_CONFIG_DIR, "conf.d")
+        if os.path.isdir(conf_d_dir):
+            for snippet in sorted(glob.glob(os.path.join(conf_d_dir, "*.yaml"))):
+                if os.path.isfile(snippet):
+                    snip_data = self._validate_and_read_yaml(snippet, is_system=True)
+                    self.loaded_files.append(snippet)
+                    sys_data = _merge_dicts(sys_data, snip_data)
+
+        self.sshd = sys_data
+
+        # Load optional user-level overrides (~/.config/sshcop/config.yaml) only for default system config
+        if self.load_user_config:
+            xdg_cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(
+                os.path.expanduser("~"), ".config"
+            )
+            user_cfg_path = os.path.join(xdg_cfg, "sshcop", "config.yaml")
+            if os.path.isfile(user_cfg_path):
+                user_data = self._validate_and_read_yaml(user_cfg_path, is_system=False)
+                if user_data:
+                    self._apply_user_layer(user_data, user_cfg_path)
+
+
+    def _apply_user_layer(self, user_data, source_path=None):
+        """Merge user overrides into self.sshd while preventing relaxation of system security policies."""
+        if not user_data or not isinstance(user_data, dict):
+            return
+
+        merged = copy.deepcopy(self.sshd)
+
+        # User may extend named networks or static endpoints, but cannot overwrite system ones
+        for section in ("networks", "endpoints"):
+            if section in user_data and isinstance(user_data[section], dict):
+                merged.setdefault(section, {})
+                for k, v in user_data[section].items():
+                    if k not in merged[section]:
+                        merged[section][k] = copy.deepcopy(v)
+
+        # User may refine outbound policies within system boundaries
+        if "outbound" in user_data and isinstance(user_data["outbound"], dict):
+            u_out = user_data["outbound"]
+            merged.setdefault("outbound", {})
+            if "deny" in u_out and isinstance(u_out["deny"], dict):
+                merged["outbound"]["deny"] = _merge_dicts(
+                    merged["outbound"].get("deny", {}), u_out["deny"]
+                )
+            if "allow" in u_out and isinstance(u_out["allow"], dict):
+                sanitized_allow = {}
+                for k, v in u_out["allow"].items():
+                    if isinstance(v, list):
+                        sanitized_allow[k] = [
+                            x
+                            for x in v
+                            if not (isinstance(x, str) and x.startswith("!"))
+                        ]
+                if sanitized_allow:
+                    merged["outbound"]["allow"] = sanitized_allow
+
+        # User may customize prefer rules per interface
+        if "prefer" in user_data and isinstance(user_data["prefer"], dict):
+            merged.setdefault("prefer", {})
+            for iface, rules in user_data["prefer"].items():
+                if iface not in merged["prefer"]:
+                    merged["prefer"][iface] = list(rules)
                 else:
-                    merged_lists[name] = cidrs
-            self.sshd["lists"] = merged_lists
-
-        if "endpoints" in user_sshd and isinstance(user_sshd["endpoints"], dict):
-            merged_ep = dict(self.endpoints)
-            for host, ep_data in user_sshd["endpoints"].items():
-                if host in merged_ep:
-                    self._warn(
-                        _("Conflict in 'endpoints.{host}': system definition preserved.").format(host=host)
+                    merged["prefer"][iface] = _deep_merge_lists(
+                        merged["prefer"][iface], rules
                     )
-                else:
-                    merged_ep[host] = ep_data
-            self.sshd["endpoints"] = merged_ep
 
-        if "prefer" in user_sshd and isinstance(user_sshd["prefer"], (list, str)):
-            sys_prefer = [self.prefer] if isinstance(self.prefer, str) else list(self.prefer)
-            usr_prefer = [user_sshd["prefer"]] if isinstance(user_sshd["prefer"], str) else list(user_sshd["prefer"])
-            sys_denied = {r[1:] for r in sys_prefer if isinstance(r, str) and r.startswith("!")}
+        self.sshd = merged
+        if source_path and source_path not in self.loaded_files:
+            self.loaded_files.append(source_path)
 
-            merged_prefer = list(sys_prefer)
-            for rule in usr_prefer:
-                if not isinstance(rule, str) or rule in merged_prefer:
-                    continue
-                if rule in sys_denied:
-                    self._warn(
-                        _("Conflict in 'prefer': user rule '{rule}' conflicts with system negation '!{rule}'.").format(
-                            rule=rule
-                        )
-                    )
-                    continue
-                merged_prefer.append(rule)
-            self.sshd["prefer"] = merged_prefer
-
-        if "allow-out" in user_sshd and isinstance(user_sshd["allow-out"], dict):
-            merged_out = dict(self.allow_out)
-            for key, usr_val in user_sshd["allow-out"].items():
-                sys_val = merged_out.get(key)
-                if not sys_val:
-                    merged_out[key] = usr_val
-                else:
-                    self._warn(
-                        _("Conflict in 'allow-out.{key}': system policy cannot be overridden.").format(key=key)
-                    )
-            self.sshd["allow-out"] = merged_out
 
     @property
-    def lists(self):
-        val = self.sshd.get("lists", {})
-        return val if isinstance(val, dict) else {}
-
-    @property
-    def endpoints(self):
-        val = self.sshd.get("endpoints", {})
-        return val if isinstance(val, dict) else {}
+    def networks(self):
+        return self.sshd.get("networks") or {}
 
     @property
     def prefer(self):
-        val = self.sshd.get("prefer", ["ipv6", "ipv4"])
-        return val if isinstance(val, (list, str)) else ["ipv6", "ipv4"]
+        return self.sshd.get("prefer") or {}
 
     @property
-    def allow_in(self):
-        val = self.sshd.get("allow-in", {})
-        return val if isinstance(val, dict) else {}
+    def inbound(self):
+        return self.sshd.get("inbound") or {}
 
     @property
-    def allow_out(self):
-        val = self.sshd.get("allow-out", {})
-        return val if isinstance(val, dict) else {}
+    def outbound(self):
+        return self.sshd.get("outbound") or {}
+
+    @property
+    def endpoints(self):
+        return self.sshd.get("endpoints") or {}
+
+    @property
+    def geoip_db(self):
+        return self.sshd.get("geoip_db")
+
+    def get_raw(self):
+        return {"sshd": self.sshd}
+
+    def dump_yaml(self):
+        return yaml.safe_dump(self.get_raw(), sort_keys=False, allow_unicode=True)
+
+    def get_sshd(self):
+        return self.sshd
+
+    def get_networks(self):
+        return self.networks
+
+    def get_prefer(self):
+        return self.prefer
+
+    def get_inbound(self):
+        return self.inbound
+
+    def get_outbound(self):
+        return self.outbound
+
+    def get_endpoints(self):
+        return self.endpoints
+
+    def get_geoip_db(self):
+        return self.geoip_db
