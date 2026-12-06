@@ -1,6 +1,6 @@
 .\" SPDX-FileCopyrightText: 2026 Christian Tosta
 .\" SPDX-License-Identifier: GPL-3.0-only
-.TH SSHCOP 1 "2026-12-04" "sshcop 2.0.0" "User Commands"
+.TH SSHCOP 1 "2026-12-05" "sshcop 2.0.1" "User Commands"
 .SH NAME
 sshcop \- bidirectional network policy engine and smart proxy for OpenSSH
 .SH SYNOPSIS
@@ -41,7 +41,7 @@ or
 in
 .BR ssh_config (5).
 .PP
-In version 2.0.0, all inbound and outbound rules are evaluated using a strict
+All inbound and outbound rules are evaluated using a strict
 .B deny-before-allow
 policy model across network interfaces, named network groups, CIDR ranges, hostnames (including OpenSSH \fB*.domain.tld\fR wildcards), GeoIP country codes, local users, and cryptographic host key fingerprints.
 .SH OPTIONS
@@ -73,7 +73,7 @@ Display a detailed step-by-step diagnostic trace of DNS resolution, interface pr
 Validate configuration file permissions, YAML syntax, JSON Schema (Draft 2020-12), named network references, CIDR blocks, RFC restrictions, and optional GeoIP databases.
 .TP
 .BR \-d ", " \-\-dump
-Output the merged effective YAML configuration and exit.
+Output the merged effective YAML configuration (with built-in defaults applied and empty keys pruned) and exit.
 .TP
 .BR \-h ", " \-\-help
 Show command-line usage summary and exit.
@@ -104,7 +104,7 @@ Enforce inbound SSH access in \fI/etc/pam.d/sshd\fR:
 auth requisite pam_exec.so quiet /usr/bin/sshcop -q -i
 .EE
 .TP
-Use as a smart \fBProxyCommand\fR in \fI~/.ssh/config\fR:
+Use as a smart \fBProxyCommand\fR in \fI~/.ssh/config\fR or \fI/etc/ssh/ssh_config.d/proxy-command-sshcop.conf\fR:
 .EX
 Host *
     ProxyCommand /usr/bin/sshcop -o %h %p

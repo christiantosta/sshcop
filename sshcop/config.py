@@ -18,6 +18,51 @@ from sshcop.audit import AuditLogger
 
 MAX_CONFIG_SIZE = 1048576  # 1 MiB
 
+DEFAULT_CONFIG: dict = {
+    "networks": {},
+    "endpoints": {},
+    "prefer": {
+        "default": ["rfc4193", "rfc1918", "ipv6", "ipv4", "!rfc6598"],
+        "tailscale0": ["rfc6598", "ipv6", "ipv4"],
+    },
+    "inbound": {
+        "deny": {
+            "interfaces": [],
+            "hosts": [],
+            "networks": [],
+            "ranges": [],
+            "geoip": [],
+            "users": ['root', 'nobody'],
+        },
+        "allow": {
+            "interfaces": [],
+            "hosts": [],
+            "networks": [],
+            "ranges": [],
+            "geoip": [],
+            "users": [ "@wheel", "@sudo" ],
+        },
+    },
+    "outbound": {
+        "deny": {
+            "interfaces": [],
+            "hosts": [],
+            "networks": [],
+            "ranges": [],
+            "geoip": [],
+            "fingerprints": [],
+        },
+        "allow": {
+            "interfaces": [],
+            "hosts": [],
+            "networks": [],
+            "ranges": ["0.0.0.0/0", "::/0"],
+            "geoip": [],
+            "fingerprints": [],
+        },
+    },
+}
+
 
 def _deep_merge_lists(base_list, override_list):
     """Merge lists where entries prefixed with '!' remove items from base_list."""
@@ -31,21 +76,28 @@ def _deep_merge_lists(base_list, override_list):
     return result
 
 
-def _merge_dicts(base, override):
-    """Deep merge override dict into base dict supporting '!' list negations."""
+def _merge_dicts(base, override, replace_lists=False):
+    """Deep merge override dict into base dict supporting '!' list negations and null-safe defaults."""
+    if not override:
+        return copy.deepcopy(base)
+
     merged = copy.deepcopy(base)
     for key, val in override.items():
+        if val is None:
+            if key not in merged:
+                merged[key] = {}
+            continue
+
         if key not in merged:
-            if isinstance(val, list):
-                merged[key] = [
-                    x for x in val if not (isinstance(x, str) and x.startswith("!"))
-                ]
-            else:
-                merged[key] = copy.deepcopy(val)
+            merged[key] = copy.deepcopy(val)
         elif isinstance(merged[key], dict) and isinstance(val, dict):
-            merged[key] = _merge_dicts(merged[key], val)
+            child_replace = replace_lists or (key == "allow")
+            merged[key] = _merge_dicts(merged[key], val, replace_lists=child_replace)
         elif isinstance(merged[key], list) and isinstance(val, list):
-            merged[key] = _deep_merge_lists(merged[key], val)
+            if replace_lists:
+                merged[key] = copy.deepcopy(val)
+            else:
+                merged[key] = _deep_merge_lists(merged[key], val)
         else:
             merged[key] = copy.deepcopy(val)
     return merged
@@ -66,6 +118,21 @@ def _normalize_prefer(prefer_raw):
     return {}
 
 
+def _prune_empty(obj):
+    """Recursively strip empty lists, empty dicts, and None values for clean YAML dump."""
+    if isinstance(obj, dict):
+        cleaned = {}
+        for k, v in obj.items():
+            pruned = _prune_empty(v)
+            if pruned is not None and pruned != {} and pruned != []:
+                cleaned[k] = pruned
+        return cleaned
+    if isinstance(obj, list):
+        cleaned_list = [_prune_empty(x) for x in obj]
+        return [x for x in cleaned_list if x is not None and x != {} and x != []]
+    return obj
+
+
 class Config:
     def __init__(self, config_path=None, load_user_config=True, audit_logger=None):
         self.audit = audit_logger or AuditLogger()
@@ -74,7 +141,7 @@ class Config:
         self.config_path = self.custom_paths[0] if self.custom_paths else self.default_sys_path
         self.load_user_config = load_user_config
         self.loaded_files = []
-        self.sshd = {}
+        self.sshd = copy.deepcopy(DEFAULT_CONFIG)
         self._load()
 
     @staticmethod
@@ -259,7 +326,7 @@ class Config:
 
     def _load(self):
         if self.custom_paths:
-            merged = {}
+            merged = copy.deepcopy(DEFAULT_CONFIG)
             for path in self.custom_paths:
                 part_data = self._validate_and_read_yaml(path, is_system=True)
                 self.loaded_files.append(path)
@@ -267,8 +334,10 @@ class Config:
             self.sshd = merged
             return
 
-        sys_data = self._validate_and_read_yaml(self.default_sys_path, is_system=True)
+        sys_data = copy.deepcopy(DEFAULT_CONFIG)
+        base_file_data = self._validate_and_read_yaml(self.default_sys_path, is_system=True)
         self.loaded_files.append(self.default_sys_path)
+        sys_data = _merge_dicts(sys_data, base_file_data)
 
         # Load drop-in snippets when using the default system config path
         conf_d_dir = os.path.join(SYSTEM_CONFIG_DIR, "conf.d")
@@ -291,7 +360,6 @@ class Config:
                 user_data = self._validate_and_read_yaml(user_cfg_path, is_system=False)
                 if user_data:
                     self._apply_user_layer(user_data, user_cfg_path)
-
 
     def _apply_user_layer(self, user_data, source_path=None):
         """Merge user overrides into self.sshd while preventing relaxation of system security policies."""
@@ -343,7 +411,6 @@ class Config:
         if source_path and source_path not in self.loaded_files:
             self.loaded_files.append(source_path)
 
-
     @property
     def networks(self):
         return self.sshd.get("networks") or {}
@@ -372,7 +439,8 @@ class Config:
         return {"sshd": self.sshd}
 
     def dump_yaml(self):
-        return yaml.safe_dump(self.get_raw(), sort_keys=False, allow_unicode=True)
+        pruned_sshd = _prune_empty(self.sshd)
+        return yaml.safe_dump({"sshd": pruned_sshd}, sort_keys=False, allow_unicode=True)
 
     def get_sshd(self):
         return self.sshd

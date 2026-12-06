@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Christian Tosta
 # SPDX-License-Identifier: GPL-3.0-only
 
-%{!?pkg_version: %global pkg_version 2.0.0}
+%{!?pkg_version: %global pkg_version 2.0.1}
 
 %global packager "Ekaaty Build System <packaging@ekaaty.com>"
 

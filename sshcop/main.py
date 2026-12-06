@@ -35,13 +35,15 @@ def main():
 
     matcher = NetworkMatcher(cfg.networks)
 
+    if args.check:
+        checker = ConfigChecker(cfg, matcher)
+        rc = checker.run()
+        if rc != 0 or not args.dump:
+            sys.exit(rc)
+
     if args.dump:
         print(cfg.dump_yaml(), end="")
         return 0
-
-    if args.check:
-        checker = ConfigChecker(cfg, matcher)
-        sys.exit(checker.run())
 
     resolver = HostResolver(matcher, prefer_rules=cfg.prefer, endpoints=cfg.endpoints)
 

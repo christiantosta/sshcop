@@ -17,19 +17,36 @@
       "enum": [
         2,
         "2",
-        "2.0"
+        "2.0",
+        "2.0.1"
       ],
       "description": "Configuration schema version."
     },
     "sshd": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "properties": {
+        "geoip_db": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
         "networks": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "description": "Named CIDR/subnet collections.",
           "additionalProperties": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "minItems": 1,
             "items": {
               "$ref": "#/$defs/cidr"
@@ -37,7 +54,10 @@
           }
         },
         "endpoints": {
-          "type": "object",
+          "type": [
+            "object",
+            "null"
+          ],
           "description": "Static/private target overrides, jump bastions, and pinned host keys.",
           "additionalProperties": {
             "$ref": "#/$defs/endpoint"
@@ -48,13 +68,19 @@
             {
               "type": "object",
               "additionalProperties": {
-                "type": "array",
+                "type": [
+                  "array",
+                  "null"
+                ],
                 "items": { "$ref": "#/$defs/prefer_token" }
               }
             },
             {
               "type": "array",
               "items": { "$ref": "#/$defs/prefer_token" }
+            },
+            {
+              "type": "null"
             }
           ]
         },
@@ -124,31 +150,46 @@
       }
     },
     "inbound_rule_block": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "properties": {
         "interfaces": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "minLength": 1
           }
         },
         "hosts": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/hostname_pattern"
           }
         },
         "networks": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "minLength": 1
           }
         },
         "ranges": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "anyOf": [
               {
@@ -161,13 +202,19 @@
           }
         },
         "geoip": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/geoip_code"
           }
         },
         "users": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/user_pattern"
           }
@@ -182,7 +229,10 @@
         {
           "properties": {
             "ranges": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "$ref": "#/$defs/cidr"
               }
@@ -192,7 +242,10 @@
       ]
     },
     "inbound_policy": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "properties": {
         "deny": {
@@ -204,31 +257,46 @@
       }
     },
     "outbound_rule_block": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "properties": {
         "interfaces": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "minLength": 1
           }
         },
         "hosts": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/hostname_pattern"
           }
         },
         "networks": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "type": "string",
             "minLength": 1
           }
         },
         "ranges": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "anyOf": [
               {
@@ -241,13 +309,19 @@
           }
         },
         "geoip": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/geoip_code"
           }
         },
         "fingerprints": {
-          "type": "array",
+          "type": [
+            "array",
+            "null"
+          ],
           "items": {
             "$ref": "#/$defs/bound_fingerprint"
           }
@@ -262,7 +336,10 @@
         {
           "properties": {
             "ranges": {
-              "type": "array",
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "$ref": "#/$defs/cidr"
               }
@@ -272,7 +349,10 @@
       ]
     },
     "outbound_policy": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "additionalProperties": false,
       "properties": {
         "deny": {

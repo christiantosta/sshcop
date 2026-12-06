@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshcop 2.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/christiantosta/sshcop/issues\n"
-"POT-Creation-Date: 2026-12-04 20:08-0300\n"
+"POT-Creation-Date: 2026-12-05 22:40-0300\n"
 "PO-Revision-Date: 2026-12-05 01:11-0300\n"
 "Last-Translator: Christian Tosta\n"
 "Language-Team: Italian\n"
@@ -198,21 +198,27 @@ msgstr ""
 msgid "{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'."
 msgstr "{sec}.fingerprints: 'fingerprints' è valido solo in 'outbound'."
 
-#: sshcop/commands/check.py:225
+#: sshcop/commands/check.py:226
+#, fuzzy, python-brace-format
+msgid "Configured GeoIP database '{db}' was not found."
+msgstr ""
+"Il filtro GeoIP è abilitato, ma il database '{db}' non è stato trovato."
+
+#: sshcop/commands/check.py:230
 #, python-brace-format
 msgid "GeoIP filtering is enabled, but database '{db}' was not found."
 msgstr ""
 "Il filtro GeoIP è abilitato, ma il database '{db}' non è stato trovato."
 
-#: sshcop/commands/check.py:231
+#: sshcop/commands/check.py:237
 msgid "Loaded configuration files:"
 msgstr "File di configurazione caricati:"
 
-#: sshcop/commands/check.py:236
+#: sshcop/commands/check.py:242
 msgid "Configuration syntax and policies: OK"
 msgstr "Sintassi di configurazione e policy: OK"
 
-#: sshcop/commands/check.py:239
+#: sshcop/commands/check.py:245
 msgid "[Configuration Errors]"
 msgstr "[Errori di Configurazione]"
 
@@ -298,23 +304,23 @@ msgstr "non raggiungibile o chiave host non corrispondente"
 msgid "blocked by outbound policy"
 msgstr "bloccato dalla policy in uscita"
 
-#: sshcop/config.py:112
+#: sshcop/config.py:179
 #, python-brace-format
 msgid "Error: Cannot access configuration file '{path}': {err}"
 msgstr "Errore: Impossibile accedere al file di configurazione '{path}': {err}"
 
-#: sshcop/config.py:122
+#: sshcop/config.py:189
 #, python-brace-format
 msgid "Error: Configuration '{path}' is not a regular file."
 msgstr "Errore: La configurazione '{path}' non è un file regolare."
 
-#: sshcop/config.py:134
+#: sshcop/config.py:201
 #, python-brace-format
 msgid "Error: Configuration '{path}' exceeds 1 MiB size limit."
 msgstr ""
 "Errore: La configurazione '{path}' supera il limite di dimensione di 1 MiB."
 
-#: sshcop/config.py:155
+#: sshcop/config.py:222
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must be owned by root (UID 0)."
@@ -322,7 +328,7 @@ msgstr ""
 "Errore di Sicurezza: La configurazione di sistema '{path}' deve appartenere "
 "a root (UID 0)."
 
-#: sshcop/config.py:166
+#: sshcop/config.py:233
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must not be group/world "
@@ -331,7 +337,7 @@ msgstr ""
 "Errore di Sicurezza: La configurazione di sistema '{path}' non deve essere "
 "scrivibile da gruppo/altri."
 
-#: sshcop/config.py:179
+#: sshcop/config.py:246
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must be owned by root or current user."
@@ -339,7 +345,7 @@ msgstr ""
 "Errore di Sicurezza: La configurazione '{path}' deve appartenere a root o "
 "all'utente corrente."
 
-#: sshcop/config.py:190
+#: sshcop/config.py:257
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must not be group/world writable."
@@ -347,23 +353,23 @@ msgstr ""
 "Errore di Sicurezza: La configurazione '{path}' non deve essere scrivibile "
 "da gruppo/altri."
 
-#: sshcop/config.py:214
+#: sshcop/config.py:281
 #, python-brace-format
 msgid "Error: Failed to parse YAML in '{path}': {err}"
 msgstr "Errore: Impossibile analizzare YAML in '{path}': {err}"
 
-#: sshcop/config.py:227
+#: sshcop/config.py:294
 #, python-brace-format
 msgid "Error: Root YAML structure in '{path}' must be a mapping."
 msgstr ""
 "Errore: La struttura YAML radice in '{path}' deve essere una mappatura."
 
-#: sshcop/config.py:240
+#: sshcop/config.py:307
 #, python-brace-format
 msgid "Error: 'sshd' key in '{path}' must be a mapping."
 msgstr "Errore: La chiave 'sshd' in '{path}' deve essere una mappatura."
 
-#: sshcop/config.py:249
+#: sshcop/config.py:316
 #, python-brace-format
 msgid ""
 "Error: Legacy 'sshd.deny' key found in '{path}'. Migrate to v2 schema "

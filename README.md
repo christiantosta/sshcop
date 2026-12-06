@@ -47,29 +47,22 @@ sudo dnf install sshcop-sshguard   # Systemd journald bridge for sshguard
    - GNU `gettext` (`msgfmt` binary, required to compile `.mo` translation catalogs)
    - MaxMind `GeoLite2-Country.mmdb` database at `/usr/share/GeoIP/GeoLite2-Country.mmdb` (optional, required only for GeoIP filtering)
 
-2. **Extract the release tarball**:
+2. **Install the Python package and compiled translation catalogs (`.mo`)**:
 
    ```bash
-   tar -xzvf sshcop-2.0.0.tar.gz
-   cd sshcop-2.0.0/
+   sudo pip install --no-build-isolation --no-deps --prefix=/usr/local sshcop-2.0.1.tar.gz
    ```
 
-3. **Install the Python package and compiled translation catalogs (`.mo`)**:
-
-   ```bash
-   sudo pip install --no-build-isolation --no-deps --prefix=/usr .
-   ```
-
-4. **Install the default configuration, JSON Schema, drop-in directory, examples, and manual pages**:
+3. **Install the default configuration, JSON Schema, drop-in directory, examples, and manual pages**:
 
    ```bash
    sudo install -d -m 0755 /etc/sshcop/conf.d
    sudo install -D -m 0644 config/config.yaml /etc/sshcop/config.yaml
-   sudo install -D -m 0644 schemas/config.schema.json /usr/share/sshcop/schemas/config.schema.json
-   sudo install -D -m 0644 examples/namespace.conf /usr/share/doc/sshcop/examples/namespace.conf
-   sudo install -D -m 0644 examples/sshd_match_jail.conf /usr/share/doc/sshcop/examples/sshd_match_jail.conf
-   sudo install -D -m 0644 man/sshcop.1 /usr/share/man/man1/sshcop.1
-   sudo install -D -m 0644 man/sshcop.yaml.5 /usr/share/man/man5/sshcop.yaml.5
+   sudo install -D -m 0644 schemas/config.schema.json /usr/local/share/sshcop/schemas/config.schema.json
+   sudo install -D -m 0644 examples/namespace.conf /usr/local/share/doc/sshcop/examples/namespace.conf
+   sudo install -D -m 0644 examples/sshd_match_jail.conf /usr/local/share/doc/sshcop/examples/sshd_match_jail.conf
+   sudo install -D -m 0644 man/sshcop.1 /usr/local/share/man/man1/sshcop.1
+   sudo install -D -m 0644 man/sshcop.yaml.5 /usr/local/share/man/man5/sshcop.yaml.5
    sudo mandb -q
    ```
 
@@ -168,16 +161,16 @@ sshd:
       - 10.10.0.0/23
 
   endpoints:
-    https://example.com:
+    bastion.example.com:
       addresses:
         - 2001:db8:10::1
         - 203.0.113.10
       fingerprints:
         - ed25519:SHA256:abcdef0123456789abcdef0123456789abcdef01234
-    https://example.com:
+    app01.example.com:
       addresses:
-        - 172.16.1.143
-      jump_host: https://example.com
+        - 172.16.1.14
+      jump_host: bastion.example.com
 
   prefer:
     default:
@@ -186,22 +179,31 @@ sshd:
       - ipv6
       - ipv4
       - "!rfc6598"
+    tailscale0:
+      - rfc6598
+      - ipv6
+      - ipv4
 
   inbound:
     deny:
       geoip: [CN, RU]
+      users: [root]
     allow:
-      geoip: [br]
+      geoip: [BR]
       networks: [corp-lan, corp-vpn]
-      users: [admin, git]
+      users: ["@wheel", "@sudo"]
 
   outbound:
     deny:
       hosts:
-        - "*.untrusted.example"
+        - "*.untrusted.net"
     allow:
+      geoip: [BR, US]
       networks:
+        - corp-lan
         - corp-vpn
+      ranges:
+        - 172.16.1.0/24
 ```
 
 ### Diagnostics & Auditing

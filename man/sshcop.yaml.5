@@ -1,6 +1,6 @@
 .\" SPDX-FileCopyrightText: 2026 Christian Tosta
 .\" SPDX-License-Identifier: GPL-3.0-only
-.TH SSHCOP.YAML 5 "2026-12-04" "sshcop 2.0.0" "File Formats"
+.TH SSHCOP.YAML 5 "2026-12-05" "sshcop 2.0.1" "File Formats"
 .SH NAME
 sshcop.yaml \- configuration file format for sshcop
 .SH SYNOPSIS
@@ -19,9 +19,47 @@ access control policies for
 .BR sshcop (1).
 .PP
 System configuration files must be regular files owned by UID 0, not group- or world-writable (mode 0644 or 0600), and smaller than 1 MiB.
+Multiple files may be layered using colon-separated paths with
+.B \-c
+(\fIbase.yaml:override.yaml\fR).
+During configuration merging, lists inside
+.B deny
+and
+.B prefer
+are merged additively (with entries prefixed by \fB!\fR removing matching items from earlier layers), whereas lists inside
+.B allow
+replace inherited default lists so explicitly configured allow rules restrict access cleanly.
 All policy sections follow a strict
 .B deny-before-allow
 evaluation order.
+.SH BUILT-IN DEFAULTS
+When directives are omitted or commented out,
+.B sshcop
+initializes with built-in safe defaults:
+.IP \(bu 2
+\fBprefer.default\fR: \fI[rfc4193, rfc1918, ipv6, ipv4, "!rfc6598"]\fR
+.IP \(bu 2
+\fBprefer.tailscale0\fR: \fI[rfc6598, ipv6, ipv4]\fR
+.IP \(bu 2
+\fBinbound.deny.users\fR: \fI[root, nobody]\fR
+.IP \(bu 2
+\fBinbound.allow.users\fR: \fI["@wheel", "@sudo"]\fR
+.IP \(bu 2
+\fBoutbound.allow.ranges\fR: \fI[0.0.0.0/0, "::/0"]\fR
+.PP
+User-level overrides in
+.I ~/.config/sshcop/config.yaml
+apply only to
+.B outbound
+policies, named
+.BR networks ,
+static
+.BR endpoints ,
+and
+.BR prefer
+rules; user configs are ignored during
+.B inbound
+(\fB\-i\fR) checks and cannot weaken system-wide policies.
 .SH TOP-LEVEL STRUCTURE
 All settings reside under the top-level
 .B sshd
@@ -73,9 +111,11 @@ Contains \fBdeny\fR and \fBallow\fR mappings with keys:
 .BR fingerprints .
 .SH SECURITY CONSTRAINTS
 .IP \(bu 2
-Broad RFC private/special network tokens (\fBrfc1918\fR, \fBrfc4193\fR, \fBrfc6598\fR, \fBprivate\fR, \fBlink-local\fR, \fBloopback\fR, \fBreserved\fR) are permitted in \fBdeny.ranges\fR, but are forbidden inside \fBinbound.allow.ranges\fR and \fBoutbound.allow.ranges\fR.
+Broad RFC private/special network tokens (\fBrfc1918\fR, \fBrfc4193\fR, \fBrfc6598\fR, \fBprivate\fR, \fBlink-local\fR, \fBloopback\fR, \fBreserved\fR) are permitted in \fBdeny.ranges\fR, but are forbidden inside \fBinbound.allow.ranges\fR and \fBoutbound.allow.ranges\fR (explicit CIDR blocks such as \fI0.0.0.0/0\fR or \fI192.168.1.0/24\fR must be used instead).
 .IP \(bu 2
 Loopback, link-local, multicast, unspecified, and documentation ranges are unconditionally blocked on outbound connections unless explicitly defined in \fBendpoints\fR.
+.IP \(bu 2
+Group entries prefixed with \fB@\fR in \fBusers\fR (such as \fB"@wheel"\fR or \fB"@sudo"\fR) must be quoted in YAML because \fB@\fR is a reserved YAML indicator character.
 .IP \(bu 2
 Hostname wildcards must follow standard OpenSSH syntax (\fB*.example.com\fR).
 .IP \(bu 2
@@ -91,16 +131,16 @@ sshd:
       - 10.10.0.0/23
 
   endpoints:
-    https://example.com:
+    bastion.example.com:
       addresses:
         - 2001:db8:10::1
         - 203.0.113.10
       fingerprints:
         - ed25519:SHA256:abcdef0123456789abcdef0123456789abcdef01234
-    https://example.com:
+    app01.example.com:
       addresses:
-        - 172.16.1.143
-      jump_host: https://example.com
+        - 172.16.1.14
+      jump_host: bastion.example.com
 
   prefer:
     default:
@@ -109,22 +149,31 @@ sshd:
       - ipv6
       - ipv4
       - "!rfc6598"
+    tailscale0:
+      - rfc6598
+      - ipv6
+      - ipv4
 
   inbound:
     deny:
       geoip: [CN, RU]
+      users: [root]
     allow:
-      geoip: [br]
+      geoip: [BR]
       networks: [corp-lan, corp-vpn]
-      users: [admin, git]
+      users: ["@wheel", "@sudo"]
 
   outbound:
     deny:
       hosts:
-        - "*.untrusted.example"
+        - "*.untrusted.net"
     allow:
+      geoip: [BR, US]
       networks:
+        - corp-lan
         - corp-vpn
+      ranges:
+        - 172.16.1.0/24
 .EE
 .SH SEE ALSO
 .BR sshcop (1),

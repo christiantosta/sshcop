@@ -36,7 +36,7 @@ def build_parser():
         help=_("Suppress non-error console output (useful for PAM or Match exec)."),
     )
 
-    group = parser.add_mutually_exclusive_group(required=True)
+    group = parser.add_mutually_exclusive_group(required=False)
     group.add_argument(
         "-i", "--inbound",
         nargs="*",
@@ -60,21 +60,46 @@ def build_parser():
         metavar="HOST",
         help=_("Explain DNS resolution, network priority, and policy evaluation for HOST."),
     )
-    group.add_argument(
+
+    parser.add_argument(
         "-t", "--check",
         action="store_true",
         help=_("Validate configuration syntax, JSON schema, CIDRs, and GeoIP database."),
     )
-    group.add_argument(
+    parser.add_argument(
         "-d", "--dump",
         action="store_true",
         help=_("Dump the merged effective YAML configuration and exit."),
     )
     return parser
 
+
 class CommandLineInterface:
     def __init__(self):
         self.parser = build_parser()
 
     def parse(self, argv=None):
-        return self.parser.parse_args(argv)
+        args = self.parser.parse_args(argv)
+        op_mode = (
+            args.inbound is not None
+            or args.outbound is not None
+            or args.match is not None
+            or args.explain is not None
+        )
+        diag_mode = args.check or args.dump
+
+        if not op_mode and not diag_mode:
+            self.parser.error(
+                _(
+                    "one of the arguments -i/--inbound -o/--outbound "
+                    "-m/--match -e/--explain -t/--check -d/--dump is required"
+                )
+            )
+        if op_mode and diag_mode:
+            self.parser.error(
+                _(
+                    "arguments -t/--check and -d/--dump cannot be combined "
+                    "with operational modes (-i, -o, -m, -e)"
+                )
+            )
+        return args

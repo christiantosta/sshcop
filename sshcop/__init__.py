@@ -9,7 +9,7 @@ import gettext
 import os
 import sysconfig
 
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 
 _PKG_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(_PKG_DIR)

@@ -220,12 +220,18 @@ class ConfigChecker:
                         _("{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'.").format(sec=prefix)
                     )
 
-        if geoip_used and not os.path.isfile(GEOIP_DB_PATH):
+        effective_geoip_db = self.config.geoip_db or GEOIP_DB_PATH
+        if self.config.geoip_db and not os.path.isfile(self.config.geoip_db):
             self.errors.append(
-                _("GeoIP filtering is enabled, but database '{db}' was not found.").format(db=GEOIP_DB_PATH)
+                _("Configured GeoIP database '{db}' was not found.").format(db=self.config.geoip_db)
+            )
+        elif geoip_used and not os.path.isfile(effective_geoip_db):
+            self.errors.append(
+                _("GeoIP filtering is enabled, but database '{db}' was not found.").format(db=effective_geoip_db)
             )
 
         return len(self.errors) == 0
+
 
     def run(self):
         print(_("Loaded configuration files:"))

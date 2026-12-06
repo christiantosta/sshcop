@@ -6,9 +6,9 @@
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: sshcop 2.0.0\n"
+"Project-Id-Version: sshcop 2.0.1\n"
 "Report-Msgid-Bugs-To: https://github.com/christiantosta/sshcop/issues\n"
-"POT-Creation-Date: 2026-12-04 20:08-0300\n"
+"POT-Creation-Date: 2026-12-05 22:40-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -180,20 +180,25 @@ msgstr ""
 msgid "{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'."
 msgstr ""
 
-#: sshcop/commands/check.py:225
+#: sshcop/commands/check.py:226
+#, python-brace-format
+msgid "Configured GeoIP database '{db}' was not found."
+msgstr ""
+
+#: sshcop/commands/check.py:230
 #, python-brace-format
 msgid "GeoIP filtering is enabled, but database '{db}' was not found."
 msgstr ""
 
-#: sshcop/commands/check.py:231
+#: sshcop/commands/check.py:237
 msgid "Loaded configuration files:"
 msgstr ""
 
-#: sshcop/commands/check.py:236
+#: sshcop/commands/check.py:242
 msgid "Configuration syntax and policies: OK"
 msgstr ""
 
-#: sshcop/commands/check.py:239
+#: sshcop/commands/check.py:245
 msgid "[Configuration Errors]"
 msgstr ""
 
@@ -277,62 +282,62 @@ msgstr ""
 msgid "blocked by outbound policy"
 msgstr ""
 
-#: sshcop/config.py:112
+#: sshcop/config.py:179
 #, python-brace-format
 msgid "Error: Cannot access configuration file '{path}': {err}"
 msgstr ""
 
-#: sshcop/config.py:122
+#: sshcop/config.py:189
 #, python-brace-format
 msgid "Error: Configuration '{path}' is not a regular file."
 msgstr ""
 
-#: sshcop/config.py:134
+#: sshcop/config.py:201
 #, python-brace-format
 msgid "Error: Configuration '{path}' exceeds 1 MiB size limit."
 msgstr ""
 
-#: sshcop/config.py:155
+#: sshcop/config.py:222
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must be owned by root (UID 0)."
 msgstr ""
 
-#: sshcop/config.py:166
+#: sshcop/config.py:233
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must not be group/world "
 "writable."
 msgstr ""
 
-#: sshcop/config.py:179
+#: sshcop/config.py:246
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must be owned by root or current user."
 msgstr ""
 
-#: sshcop/config.py:190
+#: sshcop/config.py:257
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must not be group/world writable."
 msgstr ""
 
-#: sshcop/config.py:214
+#: sshcop/config.py:281
 #, python-brace-format
 msgid "Error: Failed to parse YAML in '{path}': {err}"
 msgstr ""
 
-#: sshcop/config.py:227
+#: sshcop/config.py:294
 #, python-brace-format
 msgid "Error: Root YAML structure in '{path}' must be a mapping."
 msgstr ""
 
-#: sshcop/config.py:240
+#: sshcop/config.py:307
 #, python-brace-format
 msgid "Error: 'sshd' key in '{path}' must be a mapping."
 msgstr ""
 
-#: sshcop/config.py:249
+#: sshcop/config.py:316
 #, python-brace-format
 msgid ""
 "Error: Legacy 'sshd.deny' key found in '{path}'. Migrate to v2 schema "

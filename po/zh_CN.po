@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: sshcop 2.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/christiantosta/sshcop/issues\n"
-"POT-Creation-Date: 2026-12-04 20:08-0300\n"
+"POT-Creation-Date: 2026-12-05 22:40-0300\n"
 "PO-Revision-Date: 2026-12-05 01:11-0300\n"
 "Last-Translator: Christian Tosta\n"
 "Language-Team: Chinese (Simplified)\n"
@@ -185,20 +185,25 @@ msgstr ""
 msgid "{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'."
 msgstr "{sec}.fingerprints：'fingerprints' 仅在 'outbound' 下有效。"
 
-#: sshcop/commands/check.py:225
+#: sshcop/commands/check.py:226
+#, fuzzy, python-brace-format
+msgid "Configured GeoIP database '{db}' was not found."
+msgstr "已启用 GeoIP 过滤，但未找到数据库 '{db}'。"
+
+#: sshcop/commands/check.py:230
 #, python-brace-format
 msgid "GeoIP filtering is enabled, but database '{db}' was not found."
 msgstr "已启用 GeoIP 过滤，但未找到数据库 '{db}'。"
 
-#: sshcop/commands/check.py:231
+#: sshcop/commands/check.py:237
 msgid "Loaded configuration files:"
 msgstr "已加载的配置文件："
 
-#: sshcop/commands/check.py:236
+#: sshcop/commands/check.py:242
 msgid "Configuration syntax and policies: OK"
 msgstr "配置语法与策略：正常"
 
-#: sshcop/commands/check.py:239
+#: sshcop/commands/check.py:245
 msgid "[Configuration Errors]"
 msgstr "[配置错误]"
 
@@ -283,62 +288,62 @@ msgstr "不可达或主机密钥不匹配"
 msgid "blocked by outbound policy"
 msgstr "被出站策略阻止"
 
-#: sshcop/config.py:112
+#: sshcop/config.py:179
 #, python-brace-format
 msgid "Error: Cannot access configuration file '{path}': {err}"
 msgstr "错误：无法访问配置文件 '{path}'：{err}"
 
-#: sshcop/config.py:122
+#: sshcop/config.py:189
 #, python-brace-format
 msgid "Error: Configuration '{path}' is not a regular file."
 msgstr "错误：配置 '{path}' 不是常规文件。"
 
-#: sshcop/config.py:134
+#: sshcop/config.py:201
 #, python-brace-format
 msgid "Error: Configuration '{path}' exceeds 1 MiB size limit."
 msgstr "错误：配置 '{path}' 超过了 1 MiB 的大小限制。"
 
-#: sshcop/config.py:155
+#: sshcop/config.py:222
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must be owned by root (UID 0)."
 msgstr "安全错误：系统配置 '{path}' 必须归 root（UID 0）所有。"
 
-#: sshcop/config.py:166
+#: sshcop/config.py:233
 #, python-brace-format
 msgid ""
 "Security Error: System configuration '{path}' must not be group/world "
 "writable."
 msgstr "安全错误：系统配置 '{path}' 不得具有组/其他用户写权限。"
 
-#: sshcop/config.py:179
+#: sshcop/config.py:246
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must be owned by root or current user."
 msgstr "安全错误：配置 '{path}' 必须归 root 或当前用户所有。"
 
-#: sshcop/config.py:190
+#: sshcop/config.py:257
 #, python-brace-format
 msgid ""
 "Security Error: Configuration '{path}' must not be group/world writable."
 msgstr "安全错误：配置 '{path}' 不得具有组/其他用户写权限。"
 
-#: sshcop/config.py:214
+#: sshcop/config.py:281
 #, python-brace-format
 msgid "Error: Failed to parse YAML in '{path}': {err}"
 msgstr "错误：解析 '{path}' 中的 YAML 失败：{err}"
 
-#: sshcop/config.py:227
+#: sshcop/config.py:294
 #, python-brace-format
 msgid "Error: Root YAML structure in '{path}' must be a mapping."
 msgstr "错误：'{path}' 中的根 YAML 结构必须是映射（mapping）。"
 
-#: sshcop/config.py:240
+#: sshcop/config.py:307
 #, python-brace-format
 msgid "Error: 'sshd' key in '{path}' must be a mapping."
 msgstr "错误：'{path}' 中的 'sshd' 键必须是映射（mapping）。"
 
-#: sshcop/config.py:249
+#: sshcop/config.py:316
 #, python-brace-format
 msgid ""
 "Error: Legacy 'sshd.deny' key found in '{path}'. Migrate to v2 schema "
