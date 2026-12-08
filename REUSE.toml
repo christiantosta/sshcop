@@ -1,0 +1,53 @@
+version = 1
+
+# Documentation, Privacy, Security, Man Pages & Agent Governance Files
+[[annotations]]
+path = [
+    "LICENSE.md",
+    "README.md",
+    "PRIVACY.md",
+    "SECURITY.md",
+    "AGENTS.md",
+    "changelog",
+    ".agents/**",
+    "doc/**",
+    "docs/**",
+    "man/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Christian Tosta"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# sshcop Configs, JSON Schemas, Third-Party Integrations & Localization Catalogs
+[[annotations]]
+path = [
+    ".github/**",
+    "config/**",
+    "integrations/crowdsec/**/*.yaml",
+    "integrations/crowdsec/**/*.yml",
+    "integrations/fail2ban/**/*.conf",
+    "integrations/openssh/**/*.conf",
+    "integrations/pam_namespace/namespace.conf",
+    "integrations/pam/**/*.conf",
+    "integrations/sshguard/*.service",
+    "schemas/**",
+    "po/*.po",
+    "po/*.pot",
+    "pyproject.toml",
+    "uv.lock",
+    "MANIFEST.in",
+    ".gitignore",
+    ".gitattributes",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Christian Tosta"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = [
+    "**/__pycache__/**",
+    "**/*.pyc",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Christian Tosta"
+SPDX-License-Identifier = "GPL-3.0-only"

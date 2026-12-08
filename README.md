@@ -5,38 +5,21 @@ SPDX-License-Identifier: GPL-3.0-only
 
 # SSHCop — Bidirectional Access Control & Smart Routing for OpenSSH
 
-**sshcop** is a bidirectional Zero-Trust policy engine and intelligent network routing filter for OpenSSH, built for the Ekaaty Linux distribution (Fedora base).
+**sshcop** is a bidirectional Zero-Trust policy engine and intelligent network routing filter for OpenSSH.
 
-It replaces legacy TCP Wrappers (`hosts.allow`/`hosts.deny`), static DNS workarounds, and ad-hoc `Match exec` shell scripts with a unified, YAML-driven policy engine supporting both **inbound** (PAM) and **outbound** (SSH `ProxyCommand` and `Match exec`) traffic.
+It replaces legacy TCP Wrappers (`hosts.allow`/`hosts.deny`), static DNS workarounds, and ad-hoc `Match exec` shell scripts with a unified, YAML-driven policy engine supporting both **inbound** (PAM) and **outbound** (SSH `ProxyCommand`) traffic.
 
 ## Key Features
 
-- **Unified Bidirectional Policy Engine (`inbound` & `outbound`)**: Evaluates all rules using a deterministic **deny-before-allow** model across network interfaces, named network groups (`networks`), CIDR ranges, hostnames (standard OpenSSH `*.domain.tld` wildcards), GeoIP2 country codes, local users/`@groups`, and host key fingerprints.
+- **Unified Bidirectional Policy Engine (`inbound` & `outbound`)**: Evaluates all rules using a deterministic **deny-before-allow** model across network interfaces, named network groups (`networks`), CIDR ranges, hostnames (standard OpenSSH `*.domain.tld` wildcards, optionally verified via FCrDNS), GeoIP2 country codes, local users/`@groups`, and host key fingerprints.
 - **Smart Multi-Homed & VPN Routing (`prefer` & `endpoints`)**: Merges private/VPN endpoint addresses (e.g., WireGuard ULA/RFC1918) with public DNS records, sorts candidates per egress interface (`default` or interface-specific rules, where `!token` excludes matching classes), unconditionally blocks non-routable ranges (`multicast`, `link_local`, `documentation`, `reserved`, `anycast`), supports bastion chaining (`jump_host`), and probes TCP reachability with a 1-second timeout.
 - **Strict Outbound Host Key Verification**: Validates remote server key algorithms and SHA256 fingerprints in `<algo>:SHA256:<digest>` format (e.g., `ed25519:SHA256:...`) before bridging the SSH socket.
 - **Inbound Zero-Trust & Identity Filtering**: Integrates with PAM (`pam_exec.so`) to validate source interfaces, CIDRs, GeoIP2 country codes, Forward-Confirmed reverse DNS (`FCrDNS`), and allowed/denied users or `@groups` (automatically protecting `wheel`/`adm` administrators and blocking system accounts by default).
-- **Modular & Protected Configuration**: Loads `/etc/sshcop/config.yaml` and `/etc/sshcop/conf.d/*.yaml`, merging user-level `~/.config/sshcop/config.yaml` overrides without ever allowing system policies to be weakened. Supports explicit config composition (`-c a.yaml:b.yaml`) and effective configuration inspection (`--dump`).
-- **IPS / Firewall Remediation Connectors**: Ships optional subpackages for **Fail2Ban**, **CrowdSec**, and **SSHGuard** to automatically ban repeat inbound offenders at the firewall level.
+- **Modular & Protected Configuration**: Loads system configuration from `/etc/sshcop/config.yaml` (or `SSHCOP_SYSCONFDIR`/`SSHCOP_CONFIG`) and user-level `~/.config/sshcop/config.yaml` (or `$XDG_CONFIG_HOME/sshcop/config.yaml`) overrides without ever allowing system policies to be weakened. Supports explicit config composition (`-c a.yaml -c b.yaml`) and effective configuration inspection (`--dump` / `--audit`).
 
 ---
 
 ## Installation
-
-### From RPM Repositories (Fedora / Ekaaty)
-
-Install the core package:
-
-```bash
-sudo dnf install sshcop
-```
-
-Optionally install one of the intrusion prevention connectors:
-
-```bash
-sudo dnf install sshcop-fail2ban   # Fail2Ban filter & jail
-sudo dnf install sshcop-crowdsec   # CrowdSec acquis, parser & scenario
-sudo dnf install sshcop-sshguard   # Systemd journald bridge for sshguard
-```
 
 ### From Source Tarball
 
@@ -50,20 +33,26 @@ sudo dnf install sshcop-sshguard   # Systemd journald bridge for sshguard
 2. **Install the Python package and compiled translation catalogs (`.mo`)**:
 
    ```bash
-   sudo pip install --no-build-isolation --no-deps --prefix=/usr/local sshcop-2.0.1.tar.gz
+   export PREFIX=/usr/local # /usr or /opt depending on your distro settings
+   sudo pip install --no-build-isolation --no-deps --prefix=${PREFIX} sshcop-*.tar.gz
    ```
 
-3. **Install the default configuration, JSON Schema, drop-in directory, examples, and manual pages**:
+3. **Install the default configuration, JSON Schema, integration snippets, and manual pages**:
 
    ```bash
-   sudo install -d -m 0755 /etc/sshcop/conf.d
+   export PREFIX=/usr/local # /usr or /opt depending on your distro settings
+   
+   sudo install -d -m 0755 /etc/sshcop
    sudo install -D -m 0644 config/config.yaml /etc/sshcop/config.yaml
-   sudo install -D -m 0644 schemas/config.schema.json /usr/local/share/sshcop/schemas/config.schema.json
-   sudo install -D -m 0644 examples/namespace.conf /usr/local/share/doc/sshcop/examples/namespace.conf
-   sudo install -D -m 0644 examples/sshd_match_jail.conf /usr/local/share/doc/sshcop/examples/sshd_match_jail.conf
-   sudo install -D -m 0644 man/sshcop.1 /usr/local/share/man/man1/sshcop.1
-   sudo install -D -m 0644 man/sshcop.yaml.5 /usr/local/share/man/man5/sshcop.yaml.5
+   sudo install -D -m 0644 schemas/config.schema.json ${PREFIX}/share/sshcop/schemas/config.schema.json
+   sudo install -D -m 0644 man/sshcop.1 ${PREFIX}/share/man/man1/sshcop.1
+   sudo install -D -m 0644 man/sshcop.yaml.5 ${PREFIX}/share/man/man5/sshcop.yaml.5
+   sudo install -D -m 0644 integrations/openssh/sshd_use_pam.conf /etc/ssh/sshd_config.d/sshd_use_pam.conf
    sudo mandb -q
+
+   # Optional: install namespace security profile for SSH (Ephemeral/Isolated Session Storage)
+   #sudo install -D -m 0644 integrations/pam/namespace.conf /etc/security/namespace.conf
+   #sudo install -D -m 0644 integrations/openssh/sshd_match_jail.conf /etc/ssh/sshd_config.d/sshd_match_jail.conf
    ```
 
 ---
@@ -75,7 +64,7 @@ sudo dnf install sshcop-sshguard   # Systemd journald bridge for sshguard
 To enforce Zero-Trust filtering on incoming SSH sessions, `sshcop` integrates with PAM via `pam_exec.so`.
 
 #### Step 1: Verify `sshd` PAM support
-Ensure `UsePAM` is enabled in `/etc/ssh/sshd_config` (enabled by default on Fedora/Ekaaty):
+Ensure `UsePAM` is enabled in `/etc/ssh/sshd_config` (or drop in `/etc/ssh/sshd_config.d/sshd_use_pam.conf`):
 
 ```ssh-config
 UsePAM yes
@@ -86,13 +75,14 @@ Edit `/etc/pam.d/sshd` and add the `pam_exec.so` rule at the **very top** of the
 
 ```text
 #%PAM-1.0
-auth       requisite    pam_exec.so quiet /usr/bin/sshcop -q -i
+# Adjust to your sshcop binary path
+auth       requisite    pam_exec.so quiet /usr/local/bin/sshcop -q -i
 auth       substack     password-auth
 auth       include      postlogin
 ```
 
 #### How `pam_exec` integration works
-- **Client IP & User passing:** During the SSH authentication phase, `pam_exec.so` exports `PAM_RHOST` (client IP) and `PAM_USER` (target account) and executes `/usr/bin/sshcop -q -i`.
+- **Client IP & User passing:** During the SSH authentication phase, `pam_exec.so` exports `PAM_RHOST` (client IP) and `PAM_USER` (target account) and executes `sshcop -q -i`.
 - **Fail-closed control flag (`requisite`):** If `sshcop` denies the connection (exit status `1`), `requisite` immediately aborts the PAM authentication stack and rejects the session without prompting for passwords or evaluating subsequent modules. If allowed (exit status `0`), authentication proceeds normally.
 - **Output suppression (`quiet`):** Prevents `pam_exec.so` from forwarding non-zero exit messages back to the SSH client banner.
 - **Policy evaluation semantics:** `inbound.deny` is always evaluated first. In `inbound.allow`, `interfaces` and `geoip` act as mandatory perimeter preconditions (`AND`) that must be paired with at least one matching source selector (`networks`, `ranges`, or `hosts`). After network validation succeeds, members of `wheel` and `adm` are allowed unless explicitly denied; if `inbound.allow.users` is configured, only matching users or `@groups` are permitted; otherwise, system accounts (`UID < 1000` or `nologin` shell) are blocked automatically.
@@ -109,9 +99,11 @@ sudo sshcop --check
 # Inspect the merged effective configuration
 sudo sshcop --dump
 
+# Audit configuration files, permissions, policies, and environment
+sudo sshcop --audit
+
 # Test a specific client IP and username against system policies
-sudo sshcop -i 203.0.113.10 deploy
-echo $?  # 0 = allowed, 1 = denied
+sudo sshcop -i 203.0.113.10 sysadmin
 ```
 
 > **Warning:** By default, `/etc/sshcop/config.yaml` leaves `inbound.allow` empty (denying all incoming SSH connections unless matched). On remote or cloud servers, add your administrative IP ranges, named `networks`, or GeoIP country codes (paired with `ranges` or `networks`) to `inbound.allow` before adding the PAM rule to prevent lockout.
@@ -120,11 +112,11 @@ echo $?  # 0 = allowed, 1 = denied
 
 ### 2. Outbound SSH Client (`ProxyCommand`)
 
-To route and validate outgoing SSH connections, create or verify `/etc/ssh/ssh_config.d/60-ekaaty-sshcop.conf`:
+To route and validate outgoing SSH connections, create or verify `~/.ssh/config.d/sshcop.conf`:
 
 ```ssh-config
 Host *
-    ProxyCommand /usr/bin/sshcop -o %h %p
+    ProxyCommand sshcop -o %h %p
 ```
 
 ---
@@ -133,19 +125,19 @@ Host *
 
 While `sshcop` enforces network, GeoIP, FCrDNS, and user/group policies during the PAM `auth` phase, filesystem isolation (ephemeral `tmpfs` home directories, `chroot` jails, or restricted shells) should be handled at the PAM `session` or OpenSSH daemon level:
 
-- **Ephemeral / Polyinstantiated Homes (`pam_namespace.so`):** See `examples/namespace.conf` (installed at `/usr/share/doc/sshcop/examples/namespace.conf`) for mounting volatile `tmpfs` home directories on login.
-- **Chroot Jails & Restricted Shells (`sshd_config`):** See `examples/sshd_match_jail.conf` (installed at `/usr/share/doc/sshcop/examples/sshd_match_jail.conf`) for `Match Group` rules enforcing `ChrootDirectory` or `rbash`.
+- **Ephemeral / Polyinstantiated Homes (`pam_namespace.so`):** See `integrations/pam/namespace.conf` for mounting volatile `tmpfs` `/tmp` and `/home` instances per session.
+- **Chroot Jails & Restricted Shells (`sshd_config`):** See `integrations/openssh/sshd_match_jail.conf` for `Match Group` rules enforcing `ChrootDirectory` or `rbash`.
 
 ---
 
 ## Configuration & Documentation
 
-System-wide policies are defined in `/etc/sshcop/config.yaml` and modular drop-in snippets under `/etc/sshcop/conf.d/*.yaml`. Users may add personal endpoints, custom network groups, and outbound refinements in `~/.config/sshcop/config.yaml` (system `inbound` and `outbound.deny` policies cannot be weakened).
+System-wide policies are defined in `/etc/sshcop/config.yaml` (and overridden via `~/.config/sshcop/config.yaml`, `SSHCOP_CONFIG`, `SSHCOP_SYSCONFDIR`, or `XDG_CONFIG_HOME`). System `inbound` and `outbound.deny` policies cannot be weakened by user overrides.
 
 For full CLI options, PAM/OpenSSH integration details, and configuration syntax, consult:
 
 - **Default configuration reference:** `/etc/sshcop/config.yaml`
-- **JSON Schema (Draft 2020-12):** `/usr/share/sshcop/schemas/config.schema.json`
+- **JSON Schema (Draft 2020-12):** `${PREFIX}/share/sshcop/schemas/config.schema.json`
 - **CLI & `pam_exec` manual:** `man 1 sshcop`
 - **Configuration file schema:** `man 5 sshcop.yaml`
 
@@ -174,13 +166,19 @@ sshd:
 
   prefer:
     default:
+      interfaces:
+      - '*'
+      rules:
       - rfc4193
       - rfc1918
       - ipv6
       - ipv4
-      - "!rfc6598"
-    tailscale0:
-      - rfc6598
+      - '!rfc6598'
+    tailscale:
+      interfaces:
+      - tailscale0
+      rules:
+      - rfc6598  
       - ipv6
       - ipv4
 
@@ -208,11 +206,12 @@ sshd:
 
 ### Diagnostics & Auditing
 
-Use `--explain` (`-e`) to inspect how `sshcop` resolves, prioritizes, and filters a hostname across both inbound and outbound rules, or `--dump` (`-d`) to view the merged YAML policy:
+Use `--explain` (`-e`), `--audit` (`-a`), or `--dump` (`-d`) to inspect resolution, environment/policy checks, and merged YAML configuration:
 
 ```bash
 sshcop -e example.com
-sshcop -c base.yaml:override.yaml --dump
+sshcop -a
+sshcop -c base.yaml -c override.yaml --dump
 ```
 
 ---
@@ -224,8 +223,8 @@ This project uses `pyproject.toml` (PEP 621) with a `setup.py` hook to compile `
 ### Prerequisites
 
 - Python >= 3.11 (`PyYAML`, `geoip2`, `jsonschema`)
-- `openssh-clients` (`ssh-keyscan` and `ssh-keygen` binaries for host key verification)
-- `gettext` (`msgfmt` binary)
+- OpenSSH client utilities (`ssh-keyscan` and `ssh-keygen` binaries for host key verification)
+- GNU `gettext` (`msgfmt` binary)
 - MaxMind `GeoLite2-Country.mmdb` database at `/usr/share/GeoIP/GeoLite2-Country.mmdb` (for GeoIP filtering)
 
 ### Local Setup & Quality Gates with `uv`
@@ -240,6 +239,9 @@ uv run sshcop -c config/config.yaml --check
 # Dump effective YAML configuration
 uv run sshcop -c config/config.yaml --dump
 
+# Audit configuration and environment
+uv run sshcop -c config/config.yaml --audit
+
 # Run diagnostics using the local config
 uv run sshcop -c config/config.yaml -e example.com
 
@@ -253,18 +255,8 @@ uv run pytest
 LANGUAGE=pt_BR uv run sshcop --help
 ```
 
-### Building the SRPM / RPM Package
-
-```bash
-# Build SRPM directly via COPR Makefile
-make -f .copr/Makefile srpm
-
-# Or build binary RPMs locally with rpmbuild
-rpmbuild -ba .copr/sshcop.spec
-```
-
 ---
 
 ## License
 
-`sshcop` is free software licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See `LICENSE` for details.
+`sshcop` is free software licensed under the **GNU General Public License v3.0 only (`GPL-3.0-only`)**. See [LICENSE.md](LICENSE.md) for details.
