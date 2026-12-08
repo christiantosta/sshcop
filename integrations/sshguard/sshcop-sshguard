@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 ## @file sshguard_bridge.py
 #  @brief Journald log forwarder from sshcop to sshguard daemon.
 #

@@ -1,12 +1,10 @@
 .\" SPDX-FileCopyrightText: 2026 Christian Tosta
 .\" SPDX-License-Identifier: GPL-3.0-only
-.TH SSHCOP.YAML 5 "2026-12-05" "sshcop 2.0.1" "File Formats"
+.TH SSHCOP.YAML 5 "2026-12-08" "sshcop 2.1.0" "File Formats"
 .SH NAME
 sshcop.yaml \- configuration file format for sshcop
 .SH SYNOPSIS
 .I /etc/sshcop/config.yaml
-.br
-.I /etc/sshcop/conf.d/*.yaml
 .br
 .I ~/.config/sshcop/config.yaml
 .SH DESCRIPTION
@@ -18,17 +16,7 @@ and
 access control policies for
 .BR sshcop (1).
 .PP
-System configuration files must be regular files owned by UID 0, not group- or world-writable (mode 0644 or 0600), and smaller than 1 MiB.
-Multiple files may be layered using colon-separated paths with
-.B \-c
-(\fIbase.yaml:override.yaml\fR).
-During configuration merging, lists inside
-.B deny
-and
-.B prefer
-are merged additively (with entries prefixed by \fB!\fR removing matching items from earlier layers), whereas lists inside
-.B allow
-replace inherited default lists so explicitly configured allow rules restrict access cleanly.
+Configuration files are loaded and merged in order across the configured layers.
 All policy sections follow a strict
 .B deny-before-allow
 evaluation order.
@@ -37,29 +25,15 @@ When directives are omitted or commented out,
 .B sshcop
 initializes with built-in safe defaults:
 .IP \(bu 2
-\fBprefer.default\fR: \fI[rfc4193, rfc1918, ipv6, ipv4, "!rfc6598"]\fR
+\fBprefer.default\fR: \fIinterfaces: ['*']\fR, \fIrules: [rfc4193, rfc1918, ipv6, ipv4, "!rfc6598"]\fR
 .IP \(bu 2
-\fBprefer.tailscale0\fR: \fI[rfc6598, ipv6, ipv4]\fR
+\fBprefer.tailscale\fR: \fIinterfaces: [tailscale0]\fR, \fIrules: [rfc6598, ipv6, ipv4]\fR
 .IP \(bu 2
 \fBinbound.deny.users\fR: \fI[root, nobody]\fR
 .IP \(bu 2
 \fBinbound.allow.users\fR: \fI["@wheel", "@sudo"]\fR
 .IP \(bu 2
 \fBoutbound.allow.ranges\fR: \fI[0.0.0.0/0, "::/0"]\fR
-.PP
-User-level overrides in
-.I ~/.config/sshcop/config.yaml
-apply only to
-.B outbound
-policies, named
-.BR networks ,
-static
-.BR endpoints ,
-and
-.BR prefer
-rules; user configs are ignored during
-.B inbound
-(\fB\-i\fR) checks and cannot weaken system-wide policies.
 .SH TOP-LEVEL STRUCTURE
 All settings reside under the top-level
 .B sshd
@@ -83,8 +57,16 @@ List of expected host key fingerprints formatted as \fI<algo>:SHA256:<digest>\fR
 .RE
 .TP
 .B prefer
-A mapping of egress interface names (or \fBdefault\fR) to ordered preference tokens used to sort candidate IP addresses before connecting.
+A mapping of named preference profiles (such as \fBdefault\fR or \fBtailscale\fR), each containing:
+.RS
+.TP
+.B interfaces
+List of egress interface names (or \fB'*'\fR as wildcard fallback) matched by this profile.
+.TP
+.B rules
+Ordered list of preference tokens used to sort candidate IP addresses before connecting.
 Supported tokens include \fBipv6\fR, \fBipv4\fR, \fBrfc1918\fR, \fBrfc4193\fR, \fBrfc6598\fR, \fBprivate\fR, \fBpublic\fR, and negated forms prefixed with \fB!\fR (such as \fB!rfc6598\fR), which exclude matching address classes from the candidate list.
+.RE
 .TP
 .B geoip_db
 Optional filesystem path to a MaxMind GeoLite2 Country \fI.mmdb\fR database.
@@ -101,7 +83,7 @@ Contains \fBdeny\fR and \fBallow\fR mappings with keys:
 Within \fBinbound.allow\fR, \fBinterfaces\fR and \fBgeoip\fR act as mandatory perimeter preconditions (\fBAND\fR) and must be paired with at least one matching source selector (\fBnetworks\fR, \fBranges\fR, or \fBhosts\fR).
 .TP
 .B outbound
-Policy rules applied by \fBsshcop \-o\fR and \fBsshcop \-m\fR for outgoing SSH connections.
+Policy rules applied by \fBsshcop \-o\fR for outgoing SSH connections.
 Contains \fBdeny\fR and \fBallow\fR mappings with keys:
 .BR interfaces ,
 .BR hosts ,
@@ -144,12 +126,18 @@ sshd:
 
   prefer:
     default:
+      interfaces:
+      - '*'
+      rules:
       - rfc4193
       - rfc1918
       - ipv6
       - ipv4
-      - "!rfc6598"
-    tailscale0:
+      - '!rfc6598'
+    tailscale:
+      interfaces:
+      - tailscale0
+      rules:
       - rfc6598
       - ipv6
       - ipv4
