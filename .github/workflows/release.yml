@@ -1,0 +1,93 @@
+name: Release Artifacts
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build sdist, wheel & GitHub Release
+    runs-on: ubuntu-latest
+    env:
+      RUN_SECURITY_SUITE: "1"
+
+    steps:
+      - name: Checkout repository (SHA-256)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH_HEADER=$(printf "x-access-token:%s" "${GH_TOKEN}" | base64 -w0)
+          git init -b main --object-format=sha256 .
+          git config --local "http.https://github.com" "AUTHORIZATION: basic ${AUTH_HEADER}"
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          git fetch --prune origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/*
+          git checkout --force "${{ github.sha }}"
+
+      - name: Verify tag is promoted to main
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "${{ github.sha }}" refs/remotes/origin/main; then
+            echo "::error::Tag ${{ github.ref_name }} is not reachable from 'main'. Promote devel -> main before tagging."
+            exit 1
+          fi
+
+      - name: Install system build dependencies (gettext)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gettext
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install project and security/build tools
+        run: |
+          uv sync --frozen --dev
+          uv pip install build bandit cyclonedx-bom pip-audit reuse
+
+      - name: Run quality, license & test gates
+        run: |
+          uv run ruff check .
+          uv run reuse lint
+          PYTHONDONTWRITEBYTECODE=1 uv run pytest -v --color=no
+
+      - name: Build sdist (.tar.gz) and wheel (.whl) with security reports & SBOM
+        run: |
+          uv run python -m build --sdist --wheel --outdir dist/
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          sha256sum *.tar.gz *.whl > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dist-${{ github.ref_name }}
+          path: |
+            dist/*.tar.gz
+            dist/*.whl
+            dist/SHA256SUMS.txt
+            docs/sast-report.json
+            docs/sca-report.json
+            docs/*.cdx.json
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            dist/*.tar.gz \
+            dist/*.whl \
+            dist/SHA256SUMS.txt \
+            docs/sast-report.json \
+            docs/sca-report.json \
+            docs/*.cdx.json \
+            --title "${{ github.ref_name }}" \
+            --generate-notes
