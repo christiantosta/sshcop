@@ -15,7 +15,7 @@ authors = [
     { name = "Christian Tosta" }
 ]
 description = "Policy engine and intelligent network filter for SSH connections"
-license = "GPL-3.0-only"
+license = "GPL-3.0-only AND CC-BY-4.0"
 requires-python = ">=3.9"
 dependencies = [
     "jsonschema",
@@ -48,8 +48,9 @@ include = ["sshcop*", "tests*"]
 "etc/crowdsec/parsers/s01-parse" = ["integrations/crowdsec/parsers/s01-parse/sshcop-logs.yml"]
 "etc/crowdsec/scenarios" = ["integrations/crowdsec/scenarios/sshcop-bf.yaml"]
 "lib/systemd/system" = ["integrations/sshguard/sshcop-sshguard.service"]
+"share/doc/sshcop/examples/pam_namespace" = ["integrations/pam_namespace/namespace.conf"]
+"share/doc/sshcop/examples/openssh" = ["integrations/openssh/sshd_match_jail.conf" , "integrations/openssh/sshd_use_pam.conf"]
 "share/sshcop/schemas" = ["schemas/config.schema.json"]
-"share/doc/sshcop/examples" = ["examples/namespace.conf", "examples/sshd_match_jail.conf"]
 "share/man/man1" = ["man/sshcop.1"]
 "share/man/man5" = ["man/sshcop.yaml.5"]
 
@@ -59,6 +60,8 @@ dev = [
     "pip-audit>=2.7",
     "bandit>=1.7",
     "cyclonedx-bom>=5.0",
+    "ruff>=0.17.6",
+    "reuse>=5.1.1",
 ]
 
 [tool.uv.extra-build-dependencies]

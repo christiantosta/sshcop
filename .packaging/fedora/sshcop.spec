@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Christian Tosta
 # SPDX-License-Identifier: GPL-3.0-only
 
-%{!?pkg_version: %global pkg_version 2.0.1}
+%{!?pkg_version: %global pkg_version 2.1.0}
 
 %global packager "Ekaaty Build System <packaging@ekaaty.com>"
 
@@ -18,11 +18,6 @@ BuildArch:      noarch
 BuildRequires:  python3-devel
 BuildRequires:  python3-jsonschema
 BuildRequires:  python3-pytest
-BuildRequires:  python3-pip
-# Missing RPMs
-#BuildRequires:  python3-bandit
-#BuildRequires:  python3-cyclonedx-bom
-#BuildRequires:  python3-pip_audit
 BuildRequires:  gettext
 BuildRequires:  systemd-rpm-macros
 
@@ -68,21 +63,21 @@ to the sshguard daemon for firewall remediation.
 
 %prep
 %autosetup
-%{__mv} LICENSE GPL-3.0-only.txt
 %generate_buildrequires
 %{__sed} -i -E '/"(pytest|pip-audit|bandit|cyclonedx-bom)[^"]*"/d' pyproject.toml
 %pyproject_buildrequires
 
 
 %build
-# Workaround missing RPM BR packages
-#pip3 install --user --quiet bandit cyclonedx-bom pip_audit
-#export PATH="$HOME/.local/bin:$PATH"
+export RUN_SECURITY_SUITE=0
 %pyproject_wheel
 
 
 %check
-%pytest -v -m "fast"
+#export NO_COLOR=1
+#export PYTHONDONTWRITEBYTECODE=1
+export RUN_SECURITY_SUITE=0
+%pytest -v --color=no -m "fast"
 
 
 %install
@@ -105,18 +100,20 @@ fi
 # Remove unwanted files
 %{__rm} -f %{buildroot}%{_bindir}/tests
 %{__rm} -rf %{buildroot}%{python3_sitelib}/tests
+%{__rm} -rf %{buildroot}%{_docdir}/%{name}/integrations
 
 %find_lang %{name}
 
 
 %files -f %{pyproject_files} -f %{name}.lang
-%license GPL-3.0-only.txt
-%doc README.md
+%license LICENSE.md REUSE.toml LICENSES/*
+%doc README.md PRIVACY.md SECURITY.md 
 %dir %{_datadir}/%{name}
 %dir %{_datadir}/%{name}/schemas
 %{_datadir}/%{name}/schemas/config.schema.json
-%{_docdir}/%{name}/examples/namespace.conf
-%{_docdir}/%{name}/examples/sshd_match_jail.conf
+%{_docdir}/%{name}/examples/pam_namespace/namespace.conf
+%{_docdir}/%{name}/examples/openssh/sshd_match_jail.conf
+%{_docdir}/%{name}/examples/openssh/sshd_use_pam.conf
 %{_docdir}/%{name}/sast-report.json
 %{_docdir}/%{name}/sca-report.json
 %{_bindir}/sshcop

@@ -1,444 +1,242 @@
-# Chinese (Simplified) translations for sshcop.
+# Simplified Chinese translations for sshcop.
 # Copyright (C) 2026 Christian Tosta
 # This file is distributed under the same license as the sshcop package.
 # Christian Tosta, 2026.
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: sshcop 2.0.0\n"
+"Project-Id-Version: sshcop 2.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/christiantosta/sshcop/issues\n"
-"POT-Creation-Date: 2026-12-05 22:40-0300\n"
-"PO-Revision-Date: 2026-12-05 01:11-0300\n"
+"POT-Creation-Date: 2026-12-08 08:57-0300\n"
+"PO-Revision-Date: 2026-12-08 12:10-0300\n"
 "Last-Translator: Christian Tosta\n"
-"Language-Team: Chinese (Simplified)\n"
+"Language-Team: Simplified Chinese\n"
 "Language: zh_CN\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: sshcop/cli.py:15
-msgid "Bidirectional network policy engine and smart proxy for OpenSSH."
-msgstr "适用于 OpenSSH 的双向网络策略引擎与智能代理。"
+#: sshcop/commands/audit.py:113
+msgid "File permissions:"
+msgstr "文件权限："
 
-#: sshcop/cli.py:21
-msgid "Show program version number and exit."
-msgstr "显示程序版本号并退出。"
+#: sshcop/commands/audit.py:121 sshcop/commands/audit.py:122
+msgid "GeoIP database:"
+msgstr "GeoIP 数据库："
 
-#: sshcop/cli.py:29
-msgid ""
-"Configuration YAML file path(s), separated by ':' or repeated (default: /etc/"
-"sshcop/config.yaml with conf.d and user overrides)."
-msgstr ""
-"YAML 配置文件路径，以 ':' 分隔或重复指定（默认：/etc/sshcop/config.yaml，包"
-"含 conf.d 和用户覆盖配置）。"
+#: sshcop/commands/audit.py:168
+msgid "External tools:"
+msgstr "外部工具："
 
-#: sshcop/cli.py:36
-msgid "Suppress non-error console output (useful for PAM or Match exec)."
-msgstr "抑制非错误控制台输出（适用于 PAM 或 Match exec）。"
+#: sshcop/commands/audit.py:195
+msgid "Prefer interfaces:"
+msgstr "首选接口："
 
-#: sshcop/cli.py:44
-msgid ""
-"Validate inbound SSH session: [IP [USER]] (falls back to PAM_RHOST / "
-"PAM_USER)."
-msgstr "验证入站 SSH 会话：[IP [USER]]（默认回退至 PAM_RHOST / PAM_USER）。"
+#: sshcop/commands/audit.py:209 sshcop/commands/audit.py:235
+msgid "Configuration check:"
+msgstr "配置检查："
 
-#: sshcop/cli.py:50
-msgid "Act as OpenSSH ProxyCommand for HOST and PORT."
-msgstr "作为 HOST 和 PORT 的 OpenSSH ProxyCommand 运行。"
+#: sshcop/commands/audit.py:241
+msgid "Auditing SSHCop:"
+msgstr "正在审计 SSHCop："
 
-#: sshcop/cli.py:56
-msgid ""
-"Check reachability and host key for HOST [FINGERPRINT [PORT]] (for Match "
-"exec)."
-msgstr "检查 HOST [FINGERPRINT [PORT]] 的可达性与主机密钥（用于 Match exec）。"
-
-#: sshcop/cli.py:61
-msgid ""
-"Explain DNS resolution, network priority, and policy evaluation for HOST."
-msgstr "解释 HOST 的 DNS 解析、网络优先级和策略评估过程。"
-
-#: sshcop/cli.py:66
-msgid "Validate configuration syntax, JSON schema, CIDRs, and GeoIP database."
-msgstr "验证配置语法、JSON 模式（Schema）、CIDR 网段和 GeoIP 数据库。"
-
-#: sshcop/cli.py:71
-msgid "Dump the merged effective YAML configuration and exit."
-msgstr "输出合并后的有效 YAML 配置并退出。"
-
-#: sshcop/commands/check.py:92
+#: sshcop/commands/audit.py:247
 #, python-brace-format
-msgid "Schema error in {path} ({loc}): {msg}"
-msgstr "{path} ({loc}) 中的模式错误：{msg}"
+msgid "Audit time: {sec:.3f} sec"
+msgstr "审计耗时：{sec:.3f} 秒"
 
-#: sshcop/commands/check.py:98
+#: sshcop/commands/check.py:41
 #, python-brace-format
-msgid "Failed validating schema for {path}: {err}"
-msgstr "验证 {path} 的模式失败：{err}"
+msgid "CONFIG CHECK FAILED: {err}"
+msgstr "配置检查失败：{err}"
 
-#: sshcop/commands/check.py:107
-#, python-brace-format
-msgid "networks.{name}: must be a list of CIDRs."
-msgstr "networks.{name}：必须是 CIDR 列表。"
-
-#: sshcop/commands/check.py:114
-#, python-brace-format
-msgid "networks.{name}: invalid CIDR '{cidr}'."
-msgstr "networks.{name}：无效的 CIDR '{cidr}'。"
-
-#: sshcop/commands/check.py:120
-#, python-brace-format
-msgid "endpoints.{host}: must be a mapping."
-msgstr "endpoints.{host}：必须是映射（mapping）。"
-
-#: sshcop/commands/check.py:123
-#, python-brace-format
-msgid "endpoints.{host}: invalid endpoint hostname."
-msgstr "endpoints.{host}：无效的端点主机名。"
-
-#: sshcop/commands/check.py:129
-#, python-brace-format
-msgid "endpoints.{host}: invalid IP address '{addr}'."
-msgstr "endpoints.{host}：无效的 IP 地址 '{addr}'。"
-
-#: sshcop/commands/check.py:134
-#, python-brace-format
-msgid "endpoints.{host}: invalid jump_host '{jump}'."
-msgstr "endpoints.{host}：无效的 jump_host '{jump}'。"
-
-#: sshcop/commands/check.py:139
+#: sshcop/commands/check.py:51
 #, python-brace-format
 msgid ""
-"endpoints.{host}: invalid fingerprint '{fp}' (expected '<algo>:SHA256:"
-"<hash>')."
-msgstr ""
-"endpoints.{host}：无效的指纹 '{fp}'（期望格式为 '<algo>:SHA256:<hash>'）。"
+"Configuration valid (prefer profiles: {prefer}, networks: {nets}, endpoints: "
+"{eps})"
+msgstr "配置有效（首选配置集：{prefer}，网络：{nets}，端点：{eps}）"
 
-#: sshcop/commands/check.py:147
+#: sshcop/commands/dump.py:44
 #, python-brace-format
-msgid "prefer.{iface}: must be a list of rules."
-msgstr "prefer.{iface}：必须是规则列表。"
+msgid "CONFIG DUMP FAILED: {err}\n"
+msgstr "配置导出失败：{err}\n"
 
-#: sshcop/commands/check.py:151
+#: sshcop/commands/explain.py:100
 #, python-brace-format
-msgid "prefer.{iface}: rule '{rule}' must be a string."
-msgstr "prefer.{iface}：规则 '{rule}' 必须是字符串。"
+msgid "  endpoint: {name}"
+msgstr "  端点：{name}"
 
-#: sshcop/commands/check.py:156
+#: sshcop/commands/explain.py:101
 #, python-brace-format
-msgid "prefer.{iface}: unknown token or invalid CIDR '{rule}'."
-msgstr "prefer.{iface}：未知令牌或无效的 CIDR '{rule}'。"
+msgid "  usedns={usedns}"
+msgstr "  usedns={usedns}"
 
-#: sshcop/commands/check.py:168
+#: sshcop/commands/explain.py:103
 #, python-brace-format
-msgid "{sec}.interfaces: invalid interface '{iface}'."
-msgstr "{sec}.interfaces：无效的网络接口 '{iface}'。"
+msgid "  jump={jump}"
+msgstr "  jump={jump}"
 
-#: sshcop/commands/check.py:173
+#: sshcop/commands/explain.py:105
 #, python-brace-format
-msgid "{sec}.networks: undefined network '{net}'."
-msgstr "{sec}.networks：未定义的网络 '{net}'。"
+msgid "  pins={pins}"
+msgstr "  pins={pins}"
 
-#: sshcop/commands/check.py:178
+#: sshcop/commands/explain.py:115
 #, python-brace-format
-msgid "{sec}.ranges: invalid entry '{rng}'."
-msgstr "{sec}.ranges：无效的条目 '{rng}'。"
+msgid "No addresses resolved for '{target}'"
+msgstr "未能解析 '{target}' 的地址"
 
-#: sshcop/commands/check.py:183
+#: sshcop/commands/explain.py:119
 #, python-brace-format
-msgid "{sec}.ranges: broad RFC token '{rng}' is forbidden in allow rules."
-msgstr "{sec}.ranges：允许（allow）规则中禁止使用宽泛的 RFC 令牌 '{rng}'。"
+msgid "Target: {target}"
+msgstr "目标：{target}"
 
-#: sshcop/commands/check.py:189
+#: sshcop/commands/explain.py:122
+msgid "Candidates:"
+msgstr "候选地址："
+
+#: sshcop/commands/explain.py:139
 #, python-brace-format
-msgid "{sec}.ranges: unknown token or invalid CIDR '{rng}'."
-msgstr "{sec}.ranges：未知令牌或无效的 CIDR '{rng}'。"
+msgid "Query time:  {msec} msec"
+msgstr "查询耗时： {msec} 毫秒"
 
-#: sshcop/commands/check.py:195
+#: sshcop/config/parser.py:45
+msgid "Invalid 'geoip_db' path type"
+msgstr "无效的 'geoip_db' 路径类型"
+
+#: sshcop/config/parser.py:54
 #, python-brace-format
-msgid ""
-"{sec}.hosts: invalid hostname pattern '{h}' (use exact host or "
-"'*.domain.tld')."
-msgstr ""
-"{sec}.hosts：无效的主机名模式 '{h}'（请使用精确主机名或 '*.domain.tld'）。"
+msgid "Refusing symlink for GeoIP database: '{path}'"
+msgstr "拒绝使用符号链接作为 GeoIP 数据库：'{path}'"
 
-#: sshcop/commands/check.py:206
+#: sshcop/config/parser.py:63
 #, python-brace-format
-msgid "{sec}.users: invalid entry '{u}'."
-msgstr "{sec}.users：无效的条目 '{u}'。"
+msgid "Configured GeoIP database does not exist or is not accessible: '{path}'"
+msgstr "配置的 GeoIP 数据库不存在或无法访问：'{path}'"
 
-#: sshcop/commands/check.py:208
+#: sshcop/config/parser.py:71
 #, python-brace-format
-msgid "{sec}.users: 'users' is only valid under 'inbound'."
-msgstr "{sec}.users：'users' 仅在 'inbound' 下有效。"
+msgid "Configured GeoIP database does not exist or is not a file: '{path}'"
+msgstr "配置的 GeoIP 数据库不存在或不是常规文件：'{path}'"
 
-#: sshcop/commands/check.py:214
+#: sshcop/config/parser.py:77
 #, python-brace-format
-msgid ""
-"{sec}.fingerprints: invalid fingerprint '{fp}' (expected '<algo>:SHA256:"
-"<hash>')."
-msgstr ""
-"{sec}.fingerprints：无效的指纹 '{fp}'（期望格式为 '<algo>:SHA256:<hash>'）。"
+msgid "Refusing group/world-writable GeoIP database: '{path}'"
+msgstr "拒绝组或全局可写的 GeoIP 数据库：'{path}'"
 
-#: sshcop/commands/check.py:220
-#, python-brace-format
-msgid "{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'."
-msgstr "{sec}.fingerprints：'fingerprints' 仅在 'outbound' 下有效。"
-
-#: sshcop/commands/check.py:226
-#, fuzzy, python-brace-format
-msgid "Configured GeoIP database '{db}' was not found."
-msgstr "已启用 GeoIP 过滤，但未找到数据库 '{db}'。"
-
-#: sshcop/commands/check.py:230
-#, python-brace-format
-msgid "GeoIP filtering is enabled, but database '{db}' was not found."
-msgstr "已启用 GeoIP 过滤，但未找到数据库 '{db}'。"
-
-#: sshcop/commands/check.py:237
-msgid "Loaded configuration files:"
-msgstr "已加载的配置文件："
-
-#: sshcop/commands/check.py:242
-msgid "Configuration syntax and policies: OK"
-msgstr "配置语法与策略：正常"
-
-#: sshcop/commands/check.py:245
-msgid "[Configuration Errors]"
-msgstr "[配置错误]"
-
-#: sshcop/commands/explain.py:72
-#, python-brace-format
-msgid "=== sshcop analysis for: {host} ==="
-msgstr "=== sshcop 主机分析：{host} ==="
-
-#: sshcop/commands/explain.py:74
-#, python-brace-format
-msgid "OpenSSH Config Fallback: {resolved}"
-msgstr "OpenSSH 配置回退：{resolved}"
-
-#: sshcop/commands/explain.py:76
-#, python-brace-format
-msgid "OpenSSH ProxyJump: {jump}"
-msgstr "OpenSSH ProxyJump：{jump}"
-
-#: sshcop/commands/explain.py:79
-#, python-brace-format
-msgid "Jump Bastion: {jump}"
-msgstr "跳板堡垒机（Jump）：{jump}"
-
-#: sshcop/commands/explain.py:81
-msgid "[Candidates Sorted by Priority]"
-msgstr "[按优先级排序的候选地址]"
-
-#: sshcop/commands/explain.py:83
-msgid "(No valid IP found)"
-msgstr "（未找到有效的 IP 地址）"
-
-#: sshcop/commands/explain.py:85 sshcop/commands/explain.py:86
-msgid "ALLOWED"
-msgstr "允许"
-
-#: sshcop/commands/explain.py:85 sshcop/commands/explain.py:86
-msgid "DENIED"
-msgstr "拒绝"
-
-#: sshcop/commands/explain.py:89
+#: sshcop/config/parser.py:113
 #, python-brace-format
 msgid ""
-"{idx}. {ip:<26} | Prefer: {rule:<12} | Inbound: {in_st:<7} | Outbound: "
-"{out_st}"
-msgstr ""
-"{idx}. {ip:<26} | 优先级：{rule:<12} | 入站：{in_st:<7} | 出站：{out_st}"
+"Configuration declares version {ver} (> 2), intended for a future release"
+msgstr "配置声明了版本 {ver} (> 2)，该版本适用于未来发行版"
 
-#: sshcop/commands/explain.py:95
-msgid "[Discarded by Mandatory/Negated Rules (!)]"
-msgstr "[已被强制/排除规则（!）丢弃]"
-
-#: sshcop/commands/explain.py:98
+#: sshcop/policies/inbound.py:159
 #, python-brace-format
-msgid "- {ip:<26} | Reason: {rule}"
-msgstr "- {ip:<26} | 原因：{rule}"
+msgid "INBOUND DENIED: user '{user}' not allowed\n"
+msgstr "入站拒绝：不允许用户 '{user}'\n"
 
-#: sshcop/commands/match.py:43 sshcop/commands/match.py:97
+#: sshcop/policies/inbound.py:185
 #, python-brace-format
-msgid "NO MATCH: {host} ({reason})"
-msgstr "无匹配：{host}（{reason}）"
+msgid "INBOUND DENIED: invalid source IP '{ip}'\n"
+msgstr "入站拒绝：无效的源 IP '{ip}'\n"
 
-#: sshcop/commands/match.py:50
+#: sshcop/policies/inbound.py:192
 #, python-brace-format
-msgid "NO MATCH: {host} (no valid IP resolved)"
-msgstr "无匹配：{host}（未解析出有效的 IP）"
+msgid "INBOUND DENIED: source {ip} not allowed\n"
+msgstr "入站拒绝：不允许来源 {ip}\n"
 
-#: sshcop/commands/match.py:69
+#: sshcop/policies/outbound.py:82
+msgid "Invalid hostname type"
+msgstr "无效的主机名类型"
+
+#: sshcop/policies/outbound.py:90
 #, python-brace-format
-msgid "MATCH: {host} -> {ip} (via {jump})"
-msgstr "匹配：{host} -> {ip}（经由 {jump}）"
+msgid "Unsafe or invalid target hostname '{host}'"
+msgstr "不安全或无效的目标主机名 '{host}'"
 
-#: sshcop/commands/match.py:83
+#: sshcop/policies/outbound.py:101
 #, python-brace-format
-msgid "MATCH: {host} -> {ip}"
-msgstr "匹配：{host} -> {ip}"
+msgid "No resolvable address for jump host '{jump}'"
+msgstr "无法解析跳板机 '{jump}' 的地址"
 
-#: sshcop/commands/match.py:91
-msgid "unreachable or host key mismatch"
-msgstr "不可达或主机密钥不匹配"
-
-#: sshcop/commands/match.py:93
-msgid "blocked by outbound policy"
-msgstr "被出站策略阻止"
-
-#: sshcop/config.py:179
+#: sshcop/policies/outbound.py:112
 #, python-brace-format
-msgid "Error: Cannot access configuration file '{path}': {err}"
-msgstr "错误：无法访问配置文件 '{path}'：{err}"
+msgid "Jump host '{jump}' is not authorized by outbound policy"
+msgstr "出站策略未授权跳板机 '{jump}'"
 
-#: sshcop/config.py:189
+#: sshcop/policies/outbound.py:419
 #, python-brace-format
-msgid "Error: Configuration '{path}' is not a regular file."
-msgstr "错误：配置 '{path}' 不是常规文件。"
+msgid "Host key verification failed for '{host}' via '{jump}'"
+msgstr "通过 '{jump}' 验证 '{host}' 的主机密钥失败"
 
-#: sshcop/config.py:201
+#: sshcop/policies/outbound.py:426
 #, python-brace-format
-msgid "Error: Configuration '{path}' exceeds 1 MiB size limit."
-msgstr "错误：配置 '{path}' 超过了 1 MiB 的大小限制。"
+msgid "ssh binary not found for jump host '{jump}'"
+msgstr "未找到跳板机 '{jump}' 所需的 ssh 二进制文件"
 
-#: sshcop/config.py:222
+#: sshcop/policies/outbound.py:467
 #, python-brace-format
-msgid ""
-"Security Error: System configuration '{path}' must be owned by root (UID 0)."
-msgstr "安全错误：系统配置 '{path}' 必须归 root（UID 0）所有。"
+msgid "Unable to connect or verify host key for '{host}'"
+msgstr "无法连接或验证 '{host}' 的主机密钥"
 
-#: sshcop/config.py:233
+#: sshcop/policies/outbound.py:480
 #, python-brace-format
-msgid ""
-"Security Error: System configuration '{path}' must not be group/world "
-"writable."
-msgstr "安全错误：系统配置 '{path}' 不得具有组/其他用户写权限。"
+msgid "Invalid target port '{port}'"
+msgstr "无效的目标端口 '{port}'"
 
-#: sshcop/config.py:246
+#: sshcop/policies/outbound.py:490
 #, python-brace-format
-msgid ""
-"Security Error: Configuration '{path}' must be owned by root or current user."
-msgstr "安全错误：配置 '{path}' 必须归 root 或当前用户所有。"
+msgid "No resolvable address for '{host}'"
+msgstr "无法解析 '{host}' 的地址"
 
-#: sshcop/config.py:257
+#: sshcop/policies/outbound.py:498
 #, python-brace-format
-msgid ""
-"Security Error: Configuration '{path}' must not be group/world writable."
-msgstr "安全错误：配置 '{path}' 不得具有组/其他用户写权限。"
+msgid "No authorized IP for outbound target '{host}'"
+msgstr "出站目标 '{host}' 没有已授权的 IP"
 
-#: sshcop/config.py:281
+#: sshcop/ui/cli/cli.py:64
+msgid "Bidirectional SSH access and routing policy engine."
+msgstr "双向 SSH 访问与路由策略引擎。"
+
+#: sshcop/ui/cli/cli.py:74
+msgid "Configuration YAML file path"
+msgstr "YAML 配置文件路径"
+
+#: sshcop/ui/cli/cli.py:77
+msgid "Suppress non-error output"
+msgstr "抑制非错误输出"
+
+#: sshcop/ui/cli/cli.py:82
+msgid "Enable explicit FCrDNS verification for hostname rules"
+msgstr "为主机名规则启用显式 FCrDNS 验证"
+
+#: sshcop/ui/cli/cli.py:85
+msgid "Validate configuration and exit"
+msgstr "验证配置并退出"
+
+#: sshcop/ui/cli/cli.py:93
+msgid "Dump normalized effective configuration as YAML"
+msgstr "以 YAML 格式导出规范化的生效配置"
+
+#: sshcop/ui/cli/cli.py:99
+msgid "Audit configuration files, permissions, policies, and environment"
+msgstr "审计配置文件、权限、策略及环境"
+
+#: sshcop/ui/cli/cli.py:105
+msgid "Explain route/prefer resolution for TARGET"
+msgstr "解释 TARGET 的路由/首选解析过程"
+
+#: sshcop/ui/cli/cli.py:112
+msgid "Connect and bridge stdio to HOST on PORT"
+msgstr "连接并将 stdio 桥接到 PORT 端口上的 HOST"
+
+#: sshcop/ui/cli/cli.py:119
+msgid "Evaluate inbound connection (RHOST [RUSER])"
+msgstr "评估入站连接 (RHOST [RUSER])"
+
+#: sshcop/ui/cli/cli.py:261
 #, python-brace-format
-msgid "Error: Failed to parse YAML in '{path}': {err}"
-msgstr "错误：解析 '{path}' 中的 YAML 失败：{err}"
-
-#: sshcop/config.py:294
-#, python-brace-format
-msgid "Error: Root YAML structure in '{path}' must be a mapping."
-msgstr "错误：'{path}' 中的根 YAML 结构必须是映射（mapping）。"
-
-#: sshcop/config.py:307
-#, python-brace-format
-msgid "Error: 'sshd' key in '{path}' must be a mapping."
-msgstr "错误：'{path}' 中的 'sshd' 键必须是映射（mapping）。"
-
-#: sshcop/config.py:316
-#, python-brace-format
-msgid ""
-"Error: Legacy 'sshd.deny' key found in '{path}'. Migrate to v2 schema "
-"('sshd.inbound' and 'sshd.outbound')."
-msgstr ""
-"错误：在 '{path}' 中发现旧版 'sshd.deny' 键。请迁移至 v2 模式"
-"（'sshd.inbound' 和 'sshd.outbound'）。"
-
-#: sshcop/main.py:32
-#, python-brace-format
-msgid "Error loading configuration {path}: {err}"
-msgstr "加载配置文件 {path} 时出错：{err}"
-
-#: sshcop/main.py:52
-msgid "Source IP address not provided"
-msgstr "未提供源 IP 地址"
-
-#: sshcop/main.py:63
-#, python-brace-format
-msgid "OUTBOUND DENIED: {reason}"
-msgstr "出站连接被拒绝：{reason}"
-
-#: sshcop/main.py:68
-msgid "Too many arguments for --match"
-msgstr "--match 参数过多"
-
-#: sshcop/main.py:77
-msgid "Invalid port number"
-msgstr "无效的端口号"
-
-#: sshcop/policies/inbound.py:144
-#, python-brace-format
-msgid "DENIED: invalid IP '{ip}'"
-msgstr "拒绝：无效的 IP '{ip}'"
-
-#: sshcop/policies/inbound.py:156
-#, python-brace-format
-msgid "DENIED: {ip} (user={user}) - blocked by network policy"
-msgstr "拒绝：{ip} (user={user}) - 被网络策略阻止"
-
-#: sshcop/policies/inbound.py:169
-#, python-brace-format
-msgid "DENIED: {ip} (user={user}) - blocked by user policy"
-msgstr "拒绝：{ip} (user={user}) - 被用户策略阻止"
-
-#: sshcop/policies/inbound.py:179
-#, python-brace-format
-msgid "ALLOWED: {ip} (user={user})"
-msgstr "允许：{ip} (user={user})"
-
-#: sshcop/policies/outbound.py:65
-msgid "Invalid hostname."
-msgstr "无效的主机名。"
-
-#: sshcop/policies/outbound.py:68
-#, python-brace-format
-msgid "Unsafe or invalid hostname '{host}'."
-msgstr "不安全或无效的主机名 '{host}'。"
-
-#: sshcop/policies/outbound.py:141
-#, python-brace-format
-msgid "Invalid jump host '{host}': only exact hostnames or IPs are allowed."
-msgstr "无效的跳板机（jump）主机 '{host}'：仅允许精确的主机名或 IP 地址。"
-
-#: sshcop/policies/outbound.py:146
-#, python-brace-format
-msgid "Jump host '{host}' is unreachable or blocked by outbound policy."
-msgstr "跳板机 '{host}' 不可达或被出站策略阻止。"
-
-#: sshcop/policies/outbound.py:219
-#, python-brace-format
-msgid "Invalid destination port: {port}"
-msgstr "无效的目标端口：{port}"
-
-#: sshcop/policies/outbound.py:227
-#, python-brace-format
-msgid "No valid IP resolved for {host}"
-msgstr "未能为 {host} 解析出有效的 IP 地址"
-
-#: sshcop/policies/outbound.py:232
-#, python-brace-format
-msgid "Destination {host} is not authorized by outbound or GeoIP policy"
-msgstr "目标 {host} 未获得出站策略或 GeoIP 策略的授权"
-
-#: sshcop/policies/outbound.py:241
-#, python-brace-format
-msgid "Invalid cipher or host fingerprint on {host} ({ip}) via jump {jump}"
-msgstr "通过跳板机 {jump} 连接到 {host} ({ip}) 时加密算法或主机指纹无效"
-
-#: sshcop/policies/outbound.py:262
-#, python-brace-format
-msgid "No reachable IP for {host}:{port}"
-msgstr "{host}:{port} 没有可达的 IP 地址"
-
-#: sshcop/policies/outbound.py:268
-#, python-brace-format
-msgid "Invalid cipher or host fingerprint on {host} ({ip})"
-msgstr "{host} ({ip}) 上的加密算法或主机指纹无效"
+msgid "CONFIG ERROR: {err}"
+msgstr "配置错误：{err}"

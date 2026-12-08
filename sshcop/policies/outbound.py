@@ -1,296 +1,511 @@
-# -*- coding: utf-8 -*-
-## @file policies/outbound.py
-#  @brief Outbound ProxyCommand bridge, jump bastion chaining, and algorithm-bound host key verifier (v2).
+##
+# @file sshcop/policies/outbound.py
+# @brief Outbound SSH policy enforcement, host key verification, and stdio bridge for sshcop.
 #
-#  SPDX-FileCopyrightText: 2026 Christian Tosta
-#  SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Christian Tosta
+# SPDX-License-Identifier: GPL-3.0-only
 
+from __future__ import annotations
+
+import ipaddress
 import os
 import re
-import shutil
-import sys
-import socket
 import select
-import ipaddress
+import shutil
+import socket
 import subprocess
-from sshcop import _
-from sshcop.audit import AuditLogger
-from sshcop.networks import match_hostname
+import sys
+from collections.abc import Iterable
+from typing import Any
 
-KEY_TYPE_NORMALIZE = {
-    "ed25519": "ed25519",
+from sshcop import _
+from sshcop.entities import EndpointEntity
+from sshcop.policies.base import BasePolicy
+
+IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
+KEY_TYPE_NORMALIZE: dict[str, str] = {
     "ssh-ed25519": "ed25519",
-    "rsa": "rsa-sha2-512",
-    "ssh-rsa": "ssh-rsa",
-    "rsa-sha2-256": "rsa-sha2-256",
-    "rsa-sha2-512": "rsa-sha2-512",
-    "ecdsa": "ecdsa-sha2-nistp256",
+    "ed25519": "ed25519",
     "ecdsa-sha2-nistp256": "ecdsa-sha2-nistp256",
     "ecdsa-sha2-nistp384": "ecdsa-sha2-nistp384",
     "ecdsa-sha2-nistp521": "ecdsa-sha2-nistp521",
+    "rsa-sha2-256": "rsa-sha2-256",
+    "rsa-sha2-512": "rsa-sha2-512",
+    "ssh-rsa": "ssh-rsa",
 }
 
-SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 
+class OutboundProxy(BasePolicy):
+    """Enforces outbound SSH rules, verifies host keys, and bridges stdio to the target."""
 
-def _resolve_bin(name):
-    return shutil.which(name) or shutil.which(name, path=os.defpath) or name
+    def __init__(
+        self,
+        config: Any,
+        matcher: Any,
+        resolver: Any = None,
+        geoip_resolver: Any = None,
+        interface_resolver: Any = None,
+        logger: Any = None,
+        require_fcrdns: bool = False,
+    ) -> None:
+        super().__init__(
+            config=config,
+            matcher=matcher,
+            resolver=resolver,
+            geoip_resolver=geoip_resolver,
+            interface_resolver=interface_resolver,
+            logger=logger,
+            require_fcrdns=require_fcrdns,
+        )
+        outbound_cfg = getattr(config, "outbound", {}) or {}
+        self.deny_cfg: dict[str, Any] = outbound_cfg.get("deny") or {}
+        self.allow_cfg: dict[str, Any] = outbound_cfg.get("allow") or {}
 
-
-def _normalize_bound_fingerprint(entry):
-    """Parse '<algo>:SHA256:<hash>' (or legacy 'SHA256:<hash>') into (algo_or_none, fp)."""
-    raw = str(entry).strip()
-    if not raw:
-        return None, ""
-    if raw.startswith("SHA256:"):
-        return None, raw
-    if ":SHA256:" in raw:
-        algo, rest = raw.split(":SHA256:", 1)
-        norm_algo = KEY_TYPE_NORMALIZE.get(algo.lower().strip(), algo.lower().strip())
-        return norm_algo, f"SHA256:{rest}"
-    return None, raw
-
-
-class OutboundProxy:
-    def __init__(self, config, matcher, resolver, logger=None):
-        self.deny_rules = config.outbound.get("deny") or {}
-        self.allow_rules = config.outbound.get("allow") or {}
-        self.matcher = matcher
-        self.resolver = resolver
-        self.audit = logger or AuditLogger()
+        self.endpoints: dict[str, EndpointEntity] = {}
+        for key, ep in (getattr(config, "endpoints", {}) or {}).items():
+            if isinstance(ep, EndpointEntity):
+                self.endpoints[ep.name] = ep
+            elif isinstance(key, str) and isinstance(ep, dict):
+                ent = EndpointEntity(
+                    name=key,
+                    addresses=ep.get("addresses"),
+                    jump_host=ep.get("jump_host") or ep.get("jump"),
+                    fingerprints=ep.get("fingerprints"),
+                )
+                self.endpoints[ent.name] = ent
 
     @staticmethod
-    def validate_hostname_syntax(host):
+    def validate_hostname_syntax(host: str) -> str:
         if not isinstance(host, str):
-            raise PermissionError(_("Invalid hostname."))
-        h = host.strip()
-        if not h or h.startswith("-") or not SAFE_HOST_RE.match(h):
-            raise PermissionError(_("Unsafe or invalid hostname '{host}'.").format(host=host))
-        return h
+            raise PermissionError(_("Invalid hostname type"))
+        clean = host.strip()
+        if (
+            not clean
+            or clean.startswith(("-", "*", "."))
+            or not SAFE_HOST_RE.match(clean)
+        ):
+            raise PermissionError(
+                _("Unsafe or invalid target hostname '{host}'").format(host=host)
+            )
+        return clean
 
-    def _matches_deny(self, target_host, ip_obj):
-        # 1. Hostname / wildcard glob check (cheapest)
-        if match_hostname(target_host, self.deny_rules.get("hosts")):
-            return True
-        # 2. Named networks & explicit CIDR ranges
-        if self.matcher.matches_network_names(ip_obj, self.deny_rules.get("networks")):
-            return True
-        if self.matcher.matches_any(ip_obj, self.deny_rules.get("ranges"), allow_rfc_tokens=True):
-            return True
-        # 3. Lazy egress interface check
-        deny_ifaces = self.deny_rules.get("interfaces")
-        if deny_ifaces:
-            egress = self.matcher.iface_resolver.get_egress_interface(ip_obj)
-            if egress and egress in deny_ifaces:
-                return True
-        # 4. GeoIP country block check
-        if self.resolver.matches_geoip_any(ip_obj, self.deny_rules.get("geoip")):
-            return True
-        return False
-
-    def _matches_allow(self, target_host, ip_obj):
-        allowed_hosts = self.allow_rules.get("hosts") or []
-        allowed_nets = self.allow_rules.get("networks") or []
-        allowed_ranges = self.allow_rules.get("ranges") or []
-        allowed_ifaces = self.allow_rules.get("interfaces") or []
-        allowed_geoip = self.allow_rules.get("geoip") or []
-
-        has_any_rule = bool(
-            allowed_hosts or allowed_nets or allowed_ranges or allowed_ifaces or allowed_geoip
-        )
-        if not has_any_rule:
-            return False
-
-        # 1. Explicit hostname/glob match
-        if match_hostname(target_host, allowed_hosts):
-            return True
-
-        # 2. Static endpoint defined in config: allow directly only when no network/interface/geoip
-        #    restrictions exist; otherwise, validate its resolved IP against those rules as well.
-        ep_cfg = self.resolver.get_endpoint_config(target_host)
-        has_net_rules = bool(allowed_nets or allowed_ranges or allowed_ifaces or allowed_geoip)
-        if ep_cfg and not has_net_rules:
-            return True
-
-        # 3. Validate resolved IP (including IP literals) against allow networks/ranges/interfaces/geoip
-        if allowed_nets and self.matcher.matches_network_names(ip_obj, allowed_nets):
-            return True
-        if allowed_ranges and self.matcher.matches_any(ip_obj, allowed_ranges, allow_rfc_tokens=False):
-            return True
-        if allowed_ifaces:
-            egress = self.matcher.iface_resolver.get_egress_interface(ip_obj)
-            if egress and egress in allowed_ifaces:
-                return True
-        if allowed_geoip and self.resolver.matches_geoip_any(ip_obj, allowed_geoip):
-            return True
-
-        return False
-
-
-    def is_ip_authorized(self, target_host, ip_obj):
-        if self._matches_deny(target_host, ip_obj):
-            return False
-        return self._matches_allow(target_host, ip_obj)
-
-    def _validate_jump_host(self, jump_host):
+    def _validate_jump_host(self, jump_host: str | None) -> str | None:
         if not jump_host:
             return None
-        jh = self.validate_hostname_syntax(jump_host)
-        if "*" in jh or jh.startswith("."):
+        clean_jump = self.validate_hostname_syntax(jump_host)
+        jump_candidates = self.resolver.resolve_and_sort(clean_jump)
+        if not jump_candidates:
             raise PermissionError(
-                _("Invalid jump host '{host}': only exact hostnames or IPs are allowed.").format(host=jh)
-            )
-        jump_ips = self.resolver.resolve_and_sort(jh)
-        if not jump_ips or not any(self.is_ip_authorized(jh, ip) for ip in jump_ips):
-            raise PermissionError(
-                _("Jump host '{host}' is unreachable or blocked by outbound policy.").format(host=jh)
-            )
-        return jh
-
-    def verify_remote_key(self, ip_str, port, extra_fps=None, jump_host=None):
-        deny_fps = [_normalize_bound_fingerprint(x) for x in (self.deny_rules.get("fingerprints") or [])]
-        allow_fps_raw = extra_fps if extra_fps is not None else self.allow_rules.get("fingerprints")
-        allow_fps = [_normalize_bound_fingerprint(x) for x in (allow_fps_raw or [])]
-
-        if not deny_fps and not allow_fps:
-            return True
-
-        try:
-            ssh_bin = _resolve_bin("ssh")
-            keyscan_bin = _resolve_bin("ssh-keyscan")
-            keygen_bin = _resolve_bin("ssh-keygen")
-
-            if jump_host:
-                cmd = [
-                    ssh_bin, "-o", "BatchMode=yes", "-o", "ProxyCommand=none", "--", jump_host,
-                    "ssh-keyscan", "-T", "2", "-p", str(port), "--", ip_str,
-                ]
-            else:
-                cmd = [keyscan_bin, "-T", "2", "-p", str(port), "--", ip_str]
-
-            scan = subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=8)  # nosec B603
-            lines = [line for line in scan.stdout.splitlines() if line and not line.startswith("#")]
-            if not lines:
-                return False
-
-            keygen = subprocess.run(  # nosec B603
-                [keygen_bin, "-lf", "-"],
-                input="\n".join(lines), capture_output=True, text=True, check=True, timeout=5
-            )
-
-            scanned_keys = []
-            for line in keygen.stdout.splitlines():
-                parts = line.split()
-                if len(parts) < 2:
-                    continue
-                fp = parts[1]
-                key_type = parts[-1].strip("()").lower()
-                norm_algo = KEY_TYPE_NORMALIZE.get(key_type, key_type)
-                scanned_keys.append((norm_algo, fp))
-
-            if not scanned_keys:
-                return False
-
-            # Reject immediately if any presented host key matches outbound.deny.fingerprints
-            for norm_algo, fp in scanned_keys:
-                for d_algo, d_fp in deny_fps:
-                    if fp == d_fp and (d_algo is None or d_algo == norm_algo):
-                        return False
-
-            if not allow_fps:
-                return True
-
-            for norm_algo, fp in scanned_keys:
-                for a_algo, a_fp in allow_fps:
-                    if fp == a_fp and (a_algo is None or a_algo == norm_algo):
-                        return True
-            return False
-        except Exception as e:
-            self.audit.error(f"Error verifying remote host key for {ip_str}: {e}")
-            return False
-
-    def connect_and_bridge(self, target_host, target_port):
-        target_host = self.validate_hostname_syntax(target_host)
-        try:
-            port = int(target_port)
-            if not (1 <= port <= 65535):
-                raise ValueError
-        except ValueError:
-            raise PermissionError(_("Invalid destination port: {port}").format(port=target_port))
-
-        ep_cfg = self.resolver.get_endpoint_config(target_host)
-        raw_jump = ep_cfg.get("jump_host") or ep_cfg.get("jump")
-        jump_host = self._validate_jump_host(raw_jump)
-        candidates = self.resolver.resolve_and_sort(target_host)
-
-        if not candidates:
-            raise PermissionError(_("No valid IP resolved for {host}").format(host=target_host))
-
-        authorized_ips = [ip_obj for ip_obj in candidates if self.is_ip_authorized(target_host, ip_obj)]
-        if not authorized_ips:
-            raise PermissionError(
-                _("Destination {host} is not authorized by outbound or GeoIP policy").format(host=target_host)
-            )
-
-        ep_fps = ep_cfg.get("fingerprints")
-
-        if jump_host:
-            selected_ip = authorized_ips[0]
-            if not self.verify_remote_key(str(selected_ip), port, extra_fps=ep_fps, jump_host=jump_host):
-                raise PermissionError(
-                    _("Invalid cipher or host fingerprint on {host} ({ip}) via jump {jump}").format(
-                        host=target_host, ip=selected_ip, jump=jump_host
-                    )
+                _("No resolvable address for jump host '{jump}'").format(
+                    jump=clean_jump
                 )
-            self.audit.info(f"OUTBOUND ALLOWED (JUMP): {target_host} -> [{selected_ip}]:{port} via {jump_host}")
-            ssh_bin = _resolve_bin("ssh")
-            os.execvp(ssh_bin, [ssh_bin, "-o", "ProxyCommand=none", "-W", f"[{selected_ip}]:{port}", "--", jump_host])  # nosec B606
-
-        selected_sock = None
-        selected_ip = None
-
-        for ip_obj in authorized_ips:
-            try:
-                selected_sock = socket.create_connection((str(ip_obj), port), timeout=1.0)
-                selected_ip = ip_obj
-                break
-            except (socket.timeout, OSError):
-                continue
-
-        if not selected_sock:
-            raise PermissionError(
-                _("No reachable IP for {host}:{port}").format(host=target_host, port=port)
             )
-
-        if not self.verify_remote_key(str(selected_ip), port, extra_fps=ep_fps):
-            selected_sock.close()
+        authorized_jump = [
+            ip_obj
+            for ip_obj in jump_candidates
+            if self.is_ip_authorized(clean_jump, ip_obj)
+        ]
+        if not authorized_jump:
             raise PermissionError(
-                _("Invalid cipher or host fingerprint on {host} ({ip})").format(host=target_host, ip=selected_ip)
+                _("Jump host '{jump}' is not authorized by outbound policy").format(
+                    jump=clean_jump
+                )
             )
+        return clean_jump
 
-        self.audit.info(f"OUTBOUND ALLOWED: {target_host} -> [{selected_ip}]:{port}")
-        self._pump_stdio(selected_sock)
+    def _get_endpoint(self, hostname: str | None) -> EndpointEntity | None:
+        if not hostname or not isinstance(hostname, str):
+            return None
+        return self.endpoints.get(hostname.strip().rstrip(".").lower())
 
     @staticmethod
-    def _pump_stdio(sock):
-        sock.setblocking(False)
-        stdin_fd = sys.stdin.buffer.fileno()
-        stdout_fd = sys.stdout.buffer.fileno()
+    def _fingerprint_matches(
+        key_type: str,
+        sha256_tok: str,
+        patterns: Iterable[str],
+    ) -> bool:
+        typed_candidate = f"{key_type}:{sha256_tok}"
+        for raw_pat in patterns:
+            pat = str(raw_pat).strip()
+            if not pat:
+                continue
+            if pat == typed_candidate or pat == sha256_tok:
+                return True
+        return False
+
+    def _matches_outbound_deny(
+        self,
+        hostname: str,
+        ip_obj: IPAddress,
+        iface_name: str | None,
+        fingerprint: str | None,
+    ) -> bool:
+        if self.matches_interface(iface_name, self.deny_cfg.get("interfaces")):
+            return True
+        if self.matches_named_networks(ip_obj, self.deny_cfg.get("networks")):
+            return True
+        if self.matches_ranges(
+            ip_obj, self.deny_cfg.get("ranges"), allow_rfc_tokens=True
+        ):
+            return True
+        if self.matches_host(ip_obj, self.deny_cfg.get("hosts"), hostname=hostname):
+            return True
+        if self.matches_geoip_any(ip_obj, self.deny_cfg.get("geoip")):
+            return True
+        deny_fps: list[str] = self.deny_cfg.get("fingerprints") or []
+        return bool(fingerprint and fingerprint in deny_fps)
+
+    def is_ip_authorized(
+        self,
+        hostname: str,
+        ip_obj: IPAddress,
+        fingerprint: str | None = None,
+    ) -> bool:
+        ep = self._get_endpoint(hostname)
+        iface_name = self.interface_resolver.get_egress_interface(ip_obj)
+        if self._matches_outbound_deny(hostname, ip_obj, iface_name, fingerprint):
+            return False
+
+        allow_ifaces: list[str] = self.allow_cfg.get("interfaces") or []
+        allow_geo: list[str] = self.allow_cfg.get("geoip") or []
+        allow_nets: list[str] = self.allow_cfg.get("networks") or []
+        allow_ranges: list[str] = self.allow_cfg.get("ranges") or []
+        allow_hosts: list[str] = self.allow_cfg.get("hosts") or []
+        allow_fps: list[str] = self.allow_cfg.get("fingerprints") or []
+
+        if allow_ifaces and not self.matches_interface(iface_name, allow_ifaces):
+            return False
+        if not self.allows_geoip(ip_obj, allow_geo):
+            return False
+        if fingerprint and allow_fps and fingerprint not in allow_fps:
+            return False
+
+        has_selectors = bool(allow_nets or allow_ranges or allow_hosts or allow_fps)
+        if ep is not None and not has_selectors:
+            return True
+        if not has_selectors:
+            return bool(allow_ifaces or allow_geo)
+
+        if self.matches_named_networks(ip_obj, allow_nets):
+            return True
+        if self.matches_ranges(ip_obj, allow_ranges, allow_rfc_tokens=False):
+            return True
+        if self.matches_host(ip_obj, allow_hosts, hostname=hostname):
+            return True
+        return bool(fingerprint and fingerprint in allow_fps)
+
+    @staticmethod
+    def _build_scan_cmd(
+        ip_str: str,
+        port_num: int,
+        jump_host: str | None,
+    ) -> list[str] | None:
+        if jump_host:
+            ssh_bin = shutil.which("ssh") or shutil.which("ssh", path=os.defpath)
+            if not ssh_bin:
+                return None
+            return [
+                ssh_bin,
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ProxyCommand=none",
+                "-o",
+                "ConnectTimeout=5",
+                "-W",
+                f"{ip_str}:{port_num}",
+                "--",
+                jump_host,
+            ]
+
+        keyscan_bin = shutil.which("ssh-keyscan") or shutil.which(
+            "ssh-keyscan", path=os.defpath
+        )
+        if not keyscan_bin:
+            return None
+        return [
+            keyscan_bin,
+            "-T",
+            "3",
+            "-p",
+            str(port_num),
+            "--",
+            ip_str,
+        ]
+
+    def _extract_sha256_token(self, keygen_bin: str, pub_line: str) -> str | None:
+        try:
+            fp_proc = subprocess.run(
+                [keygen_bin, "-lf", "-"],
+                input=pub_line + "\n",
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+        for out_line in fp_proc.stdout.splitlines():
+            for tok in out_line.split():
+                if tok.startswith("SHA256:"):
+                    return tok
+        return None
+
+    def verify_remote_key(
+        self,
+        ip_str: str,
+        port: int,
+        extra_fps: Iterable[str] | None = None,
+        jump_host: str | None = None,
+    ) -> bool:
+        try:
+            port_num = int(port)
+            if not (1 <= port_num <= 65535):
+                return False
+        except (TypeError, ValueError):
+            return False
+
+        clean_ip = str(ip_str).strip()
+        if not clean_ip or clean_ip.startswith("-"):
+            return False
+
+        allowed_fps: list[str] = [
+            str(fp).strip() for fp in (self.allow_cfg.get("fingerprints") or []) if fp
+        ]
+        if extra_fps:
+            allowed_fps.extend([str(fp).strip() for fp in extra_fps if fp])
+        denied_fps: list[str] = [
+            str(fp).strip() for fp in (self.deny_cfg.get("fingerprints") or []) if fp
+        ]
+        if not allowed_fps and not denied_fps:
+            return True
+
+        cmd = self._build_scan_cmd(clean_ip, port_num, jump_host)
+        keygen_bin = shutil.which("ssh-keygen") or shutil.which(
+            "ssh-keygen", path=os.defpath
+        )
+        if not cmd or not keygen_bin:
+            return False
 
         try:
-            while True:
-                rlist, _, _ = select.select([stdin_fd, sock], [], [])
-                if stdin_fd in rlist:
-                    data = os.read(stdin_fd, 8192)
-                    if not data:
-                        break
-                    sock.sendall(data)
-                if sock in rlist:
-                    data = sock.recv(8192)
-                    if not data:
-                        break
-                    os.write(stdout_fd, data)
-        except (BrokenPipeError, ConnectionResetError, OSError):
-            pass
-        finally:
-            sock.close()
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if proc.returncode != 0 or not proc.stdout:
+            return False
+
+        matched_allow = not allowed_fps
+        saw_valid_key = False
+        for line in proc.stdout.splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = stripped.split()
+            if len(parts) < 3:
+                continue
+            key_type = KEY_TYPE_NORMALIZE.get(parts[1], parts[1])
+            tok = self._extract_sha256_token(keygen_bin, " ".join(parts[1:]))
+            if not tok:
+                continue
+            saw_valid_key = True
+            if denied_fps and self._fingerprint_matches(key_type, tok, denied_fps):
+                return False
+            if allowed_fps and self._fingerprint_matches(key_type, tok, allowed_fps):
+                matched_allow = True
+        return saw_valid_key and matched_allow
+
+    @staticmethod
+    def _pump_stdio(sock: socket.socket) -> None:
+        """Bidirectional non-blocking stdio <-> socket bridge safe against partial/blocked writes."""
+        stdin_fd = sys.stdin.buffer.fileno()
+        stdout_fd = sys.stdout.buffer.fileno()
+        sock_fd = sock.fileno()
+
+        os.set_blocking(stdin_fd, False)
+        os.set_blocking(stdout_fd, False)
+        sock.setblocking(False)
+
+        to_sock = bytearray()
+        to_stdout = bytearray()
+        eof_stdin = False
+        eof_sock = False
+
+        while True:
+            if eof_stdin and eof_sock and not to_sock and not to_stdout:
+                break
+
+            rlist: list[int] = []
+            wlist: list[int] = []
+
+            if not eof_stdin and len(to_sock) < 262144:
+                rlist.append(stdin_fd)
+            if not eof_sock and len(to_stdout) < 262144:
+                rlist.append(sock_fd)
+            if to_sock:
+                wlist.append(sock_fd)
+            if to_stdout:
+                wlist.append(stdout_fd)
+
+            try:
+                readable, writable, _ = select.select(rlist, wlist, [], 1.0)
+            except OSError:
+                break
+
+            if stdin_fd in readable:
+                try:
+                    chunk = os.read(stdin_fd, 65536)
+                    if not chunk:
+                        eof_stdin = True
+                    else:
+                        to_sock.extend(chunk)
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    eof_stdin = True
+
+            if sock_fd in readable:
+                try:
+                    chunk = sock.recv(65536)
+                    if not chunk:
+                        eof_sock = True
+                    else:
+                        to_stdout.extend(chunk)
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    eof_sock = True
+
+            if sock_fd in writable and to_sock:
+                try:
+                    sent = sock.send(bytes(to_sock))
+                    if sent > 0:
+                        del to_sock[:sent]
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    break
+
+            if stdout_fd in writable and to_stdout:
+                try:
+                    written = os.write(stdout_fd, bytes(to_stdout))
+                    if written > 0:
+                        del to_stdout[:written]
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    break
+
+    def _exec_via_jump(
+        self,
+        clean_host: str,
+        jump_host: str,
+        first_ip: str,
+        port_num: int,
+        extra_fps: list[str],
+    ) -> None:
+        if not self.verify_remote_key(
+            first_ip, port_num, extra_fps=extra_fps, jump_host=jump_host
+        ):
+            raise PermissionError(
+                _("Host key verification failed for '{host}' via '{jump}'").format(
+                    host=clean_host, jump=jump_host
+                )
+            )
+        ssh_bin = shutil.which("ssh") or shutil.which("ssh", path=os.defpath)
+        if not ssh_bin:
+            raise PermissionError(
+                _("ssh binary not found for jump host '{jump}'").format(jump=jump_host)
+            )
+        os.execvp(
+            ssh_bin,
+            [
+                ssh_bin,
+                "-o",
+                "ProxyCommand=none",
+                "-W",
+                f"{first_ip}:{port_num}",
+                "--",
+                jump_host,
+            ],
+        )
+
+    def _connect_direct(
+        self,
+        clean_host: str,
+        authorized: list[IPAddress],
+        port_num: int,
+        extra_fps: list[str],
+    ) -> None:
+        for ip_obj in authorized:
+            ip_str = str(ip_obj)
+            sock: socket.socket | None = None
+            try:
+                sock = socket.create_connection((ip_str, port_num), timeout=5.0)
+                if not self.verify_remote_key(ip_str, port_num, extra_fps=extra_fps):
+                    sock.close()
+                    continue
+                self._pump_stdio(sock)
+                return
+            except OSError:
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                continue
+
+        raise PermissionError(
+            _("Unable to connect or verify host key for '{host}'").format(
+                host=clean_host
+            )
+        )
+
+    def connect_and_bridge(self, host: str, port: int) -> None:
+        clean_host = self.validate_hostname_syntax(host)
+        try:
+            port_num = int(port)
+            if not (1 <= port_num <= 65535):
+                raise ValueError
+        except ValueError as exc:
+            raise PermissionError(
+                _("Invalid target port '{port}'").format(port=port)
+            ) from exc
+
+        ep = self._get_endpoint(clean_host)
+        jump_host = self._validate_jump_host(ep.jump_host if ep else None)
+        extra_fps = list(ep.fingerprints) if ep else []
+
+        candidates = self.resolver.resolve_and_sort(clean_host)
+        if not candidates:
+            raise PermissionError(
+                _("No resolvable address for '{host}'").format(host=clean_host)
+            )
+
+        authorized = [
+            ip_obj for ip_obj in candidates if self.is_ip_authorized(clean_host, ip_obj)
+        ]
+        if not authorized:
+            raise PermissionError(
+                _("No authorized IP for outbound target '{host}'").format(
+                    host=clean_host
+                )
+            )
+
+        if jump_host:
+            self._exec_via_jump(
+                clean_host, jump_host, str(authorized[0]), port_num, extra_fps
+            )
+            return
+        self._connect_direct(clean_host, authorized, port_num, extra_fps)
+
+    def evaluate(self, host: str, port: int = 22) -> None:
+        self.connect_and_bridge(host, port)

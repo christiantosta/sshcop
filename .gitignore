@@ -1,16 +1,12 @@
-# Byte-compiled / optimized / DLL files
-__pycache__/
-*.py[cod]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
+# ==============================================================================
+# Build, Distribution & Packaging Artifacts (Python, CMake, Make, RPM, DEB)
+# ==============================================================================
 .Python
 build/
-develop-eggs/
+_build/
 dist/
+out/
+develop-eggs/
 downloads/
 eggs/
 .eggs/
@@ -26,31 +22,85 @@ share/python-wheels/
 *.egg
 MANIFEST
 *.tar.gz
+*.tar.xz
+*.tar.zst
+*.zip
 *.rpm
 *.src.rpm
+*.srpm
+*.deb
+*.changes
+*.buildinfo
+rpmbuild/
+.copr/build/
 
-# Compiled gettext catalogs
-*.mo
-locale/
+# ==============================================================================
+# Generated Documentation & Security Audit Reports
+# ==============================================================================
+docs/sast-report.json
+docs/sca-report.json
+docs/api/
+docs/html/
+docs/latex/
+docs/_build/
+site/
 
-# Virtual environments (uv / venv)
+# ==============================================================================
+# Python (Bytecode, Virtual Environments, Linters & Test Caches)
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
 .venv/
 venv/
 ENV/
 env/
-
-# Pytest / coverage / linters
 .pytest_cache/
 .coverage
 htmlcov/
 .ruff_cache/
 .mypy_cache/
 
-# Editor / OS temporary files
+# ==============================================================================
+# Rust (Cargo Build Artifacts)
+# ==============================================================================
+target/
+**/*.rs.bk
+
+# ==============================================================================
+# C / C++ (Object Files, Extensions, Libraries, Executables & Compiler Caches)
+# ==============================================================================
+*.o
+*.obj
+*.lo
+*.la
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.gch
+*.pch
+.cache/
+compile_commands.json
+
+# ==============================================================================
+# Compiled Gettext Catalogs (Keep .po/.pot Sources Tracked)
+# ==============================================================================
+*.mo
+*.gmo
+locale/
+
+# ==============================================================================
+# Editors, IDEs & OS Temporary Files
+# ==============================================================================
+.vscode/
+.idea/
 *.swp
 *.swo
 *~
 .DS_Store
-.vscode/
-.idea/
+Thumbs.db
 temp/
+

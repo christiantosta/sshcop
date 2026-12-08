@@ -1,11 +1,15 @@
 prune dist
 prune rpmbuild
+include LICENSE.md
 include README.md
+include PRIVACY.md
+include SECURITY.md
+include REUSE.toml
+recursive-include LICENSES *
 recursive-include config *.yaml
 recursive-include schemas *.json
 recursive-include man *.1 *.5
 recursive-include po *.pot *.po *.sh
-recursive-include examples *
 recursive-include integrations *
 recursive-include tests *.py
-recursive-include doc *.json *.cdx.json
+recursive-include docs *.json *.cdx.json

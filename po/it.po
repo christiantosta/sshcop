@@ -5,10 +5,10 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: sshcop 2.0.0\n"
+"Project-Id-Version: sshcop 2.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/christiantosta/sshcop/issues\n"
-"POT-Creation-Date: 2026-12-05 22:40-0300\n"
-"PO-Revision-Date: 2026-12-05 01:11-0300\n"
+"POT-Creation-Date: 2026-12-08 08:57-0300\n"
+"PO-Revision-Date: 2026-12-08 12:10-0300\n"
 "Last-Translator: Christian Tosta\n"
 "Language-Team: Italian\n"
 "Language: it\n"
@@ -17,461 +17,230 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: sshcop/cli.py:15
-msgid "Bidirectional network policy engine and smart proxy for OpenSSH."
-msgstr ""
-"Motore bidirezionale di policy di rete e proxy intelligente per OpenSSH."
+#: sshcop/commands/audit.py:113
+msgid "File permissions:"
+msgstr "Permessi dei file:"
 
-#: sshcop/cli.py:21
-msgid "Show program version number and exit."
-msgstr "Mostra il numero di versione del programma ed esce."
+#: sshcop/commands/audit.py:121 sshcop/commands/audit.py:122
+msgid "GeoIP database:"
+msgstr "Database GeoIP:"
 
-#: sshcop/cli.py:29
-msgid ""
-"Configuration YAML file path(s), separated by ':' or repeated (default: /etc/"
-"sshcop/config.yaml with conf.d and user overrides)."
-msgstr ""
-"Percorso/i dei file di configurazione YAML, separati da ':' o ripetuti "
-"(predefinito: /etc/sshcop/config.yaml con conf.d e sostituzioni utente)."
+#: sshcop/commands/audit.py:168
+msgid "External tools:"
+msgstr "Strumenti esterni:"
 
-#: sshcop/cli.py:36
-msgid "Suppress non-error console output (useful for PAM or Match exec)."
-msgstr ""
-"Sopprime l'output della console non di errore (utile per PAM o Match exec)."
+#: sshcop/commands/audit.py:195
+msgid "Prefer interfaces:"
+msgstr "Interfacce preferite:"
 
-#: sshcop/cli.py:44
-msgid ""
-"Validate inbound SSH session: [IP [USER]] (falls back to PAM_RHOST / "
-"PAM_USER)."
-msgstr ""
-"Convalida la sessione SSH in ingresso: [IP [USER]] (usa PAM_RHOST / PAM_USER "
-"come fallback)."
+#: sshcop/commands/audit.py:209 sshcop/commands/audit.py:235
+msgid "Configuration check:"
+msgstr "Verifica della configurazione:"
 
-#: sshcop/cli.py:50
-msgid "Act as OpenSSH ProxyCommand for HOST and PORT."
-msgstr "Agisce come ProxyCommand di OpenSSH per HOST e PORT."
+#: sshcop/commands/audit.py:241
+msgid "Auditing SSHCop:"
+msgstr "Verifica di SSHCop:"
 
-#: sshcop/cli.py:56
-msgid ""
-"Check reachability and host key for HOST [FINGERPRINT [PORT]] (for Match "
-"exec)."
-msgstr ""
-"Verifica la raggiungibilità e la chiave host per HOST [FINGERPRINT [PORT]] "
-"(per Match exec)."
-
-#: sshcop/cli.py:61
-msgid ""
-"Explain DNS resolution, network priority, and policy evaluation for HOST."
-msgstr ""
-"Spiega la risoluzione DNS, la priorità di rete e la valutazione delle policy "
-"per HOST."
-
-#: sshcop/cli.py:66
-msgid "Validate configuration syntax, JSON schema, CIDRs, and GeoIP database."
-msgstr ""
-"Convalida la sintassi di configurazione, lo schema JSON, i CIDR e il "
-"database GeoIP."
-
-#: sshcop/cli.py:71
-msgid "Dump the merged effective YAML configuration and exit."
-msgstr "Mostra la configurazione YAML effettiva unita ed esce."
-
-#: sshcop/commands/check.py:92
+#: sshcop/commands/audit.py:247
 #, python-brace-format
-msgid "Schema error in {path} ({loc}): {msg}"
-msgstr "Errore di schema in {path} ({loc}): {msg}"
+msgid "Audit time: {sec:.3f} sec"
+msgstr "Tempo di verifica: {sec:.3f} sec"
 
-#: sshcop/commands/check.py:98
+#: sshcop/commands/check.py:41
 #, python-brace-format
-msgid "Failed validating schema for {path}: {err}"
-msgstr "Convalida dello schema non riuscita per {path}: {err}"
+msgid "CONFIG CHECK FAILED: {err}"
+msgstr "VERIFICA CONFIGURAZIONE FALLITA: {err}"
 
-#: sshcop/commands/check.py:107
-#, python-brace-format
-msgid "networks.{name}: must be a list of CIDRs."
-msgstr "networks.{name}: deve essere un elenco di CIDR."
-
-#: sshcop/commands/check.py:114
-#, python-brace-format
-msgid "networks.{name}: invalid CIDR '{cidr}'."
-msgstr "networks.{name}: CIDR non valido '{cidr}'."
-
-#: sshcop/commands/check.py:120
-#, python-brace-format
-msgid "endpoints.{host}: must be a mapping."
-msgstr "endpoints.{host}: deve essere una mappatura."
-
-#: sshcop/commands/check.py:123
-#, python-brace-format
-msgid "endpoints.{host}: invalid endpoint hostname."
-msgstr "endpoints.{host}: nome host endpoint non valido."
-
-#: sshcop/commands/check.py:129
-#, python-brace-format
-msgid "endpoints.{host}: invalid IP address '{addr}'."
-msgstr "endpoints.{host}: indirizzo IP non valido '{addr}'."
-
-#: sshcop/commands/check.py:134
-#, python-brace-format
-msgid "endpoints.{host}: invalid jump_host '{jump}'."
-msgstr "endpoints.{host}: jump_host non valido '{jump}'."
-
-#: sshcop/commands/check.py:139
+#: sshcop/commands/check.py:51
 #, python-brace-format
 msgid ""
-"endpoints.{host}: invalid fingerprint '{fp}' (expected '<algo>:SHA256:"
-"<hash>')."
+"Configuration valid (prefer profiles: {prefer}, networks: {nets}, endpoints: "
+"{eps})"
 msgstr ""
-"endpoints.{host}: impronta digitale non valida '{fp}' (previsto "
-"'<algo>:SHA256:<hash>')."
+"Configurazione valida (profili preferiti: {prefer}, reti: {nets}, endpoint: "
+"{eps})"
 
-#: sshcop/commands/check.py:147
+#: sshcop/commands/dump.py:44
 #, python-brace-format
-msgid "prefer.{iface}: must be a list of rules."
-msgstr "prefer.{iface}: deve essere un elenco di regole."
+msgid "CONFIG DUMP FAILED: {err}\n"
+msgstr "ESPORTAZIONE CONFIGURAZIONE FALLITA: {err}\n"
 
-#: sshcop/commands/check.py:151
+#: sshcop/commands/explain.py:100
 #, python-brace-format
-msgid "prefer.{iface}: rule '{rule}' must be a string."
-msgstr "prefer.{iface}: la regola '{rule}' deve essere una stringa."
+msgid "  endpoint: {name}"
+msgstr "  endpoint: {name}"
 
-#: sshcop/commands/check.py:156
+#: sshcop/commands/explain.py:101
 #, python-brace-format
-msgid "prefer.{iface}: unknown token or invalid CIDR '{rule}'."
-msgstr "prefer.{iface}: token sconosciuto o CIDR non valido '{rule}'."
+msgid "  usedns={usedns}"
+msgstr "  usedns={usedns}"
 
-#: sshcop/commands/check.py:168
+#: sshcop/commands/explain.py:103
 #, python-brace-format
-msgid "{sec}.interfaces: invalid interface '{iface}'."
-msgstr "{sec}.interfaces: interfaccia non valida '{iface}'."
+msgid "  jump={jump}"
+msgstr "  jump={jump}"
 
-#: sshcop/commands/check.py:173
+#: sshcop/commands/explain.py:105
 #, python-brace-format
-msgid "{sec}.networks: undefined network '{net}'."
-msgstr "{sec}.networks: rete non definita '{net}'."
+msgid "  pins={pins}"
+msgstr "  pins={pins}"
 
-#: sshcop/commands/check.py:178
+#: sshcop/commands/explain.py:115
 #, python-brace-format
-msgid "{sec}.ranges: invalid entry '{rng}'."
-msgstr "{sec}.ranges: voce non valida '{rng}'."
+msgid "No addresses resolved for '{target}'"
+msgstr "Nessun indirizzo risolto per '{target}'"
 
-#: sshcop/commands/check.py:183
+#: sshcop/commands/explain.py:119
 #, python-brace-format
-msgid "{sec}.ranges: broad RFC token '{rng}' is forbidden in allow rules."
-msgstr "{sec}.ranges: il token RFC ampio '{rng}' è vietato nelle regole allow."
+msgid "Target: {target}"
+msgstr "Destinazione: {target}"
 
-#: sshcop/commands/check.py:189
+#: sshcop/commands/explain.py:122
+msgid "Candidates:"
+msgstr "Candidati:"
+
+#: sshcop/commands/explain.py:139
 #, python-brace-format
-msgid "{sec}.ranges: unknown token or invalid CIDR '{rng}'."
-msgstr "{sec}.ranges: token sconosciuto o CIDR non valido '{rng}'."
+msgid "Query time:  {msec} msec"
+msgstr "Tempo di interrogazione:  {msec} ms"
 
-#: sshcop/commands/check.py:195
+#: sshcop/config/parser.py:45
+msgid "Invalid 'geoip_db' path type"
+msgstr "Tipo di percorso 'geoip_db' non valido"
+
+#: sshcop/config/parser.py:54
+#, python-brace-format
+msgid "Refusing symlink for GeoIP database: '{path}'"
+msgstr "Collegamento simbolico rifiutato per il database GeoIP: '{path}'"
+
+#: sshcop/config/parser.py:63
+#, python-brace-format
+msgid "Configured GeoIP database does not exist or is not accessible: '{path}'"
+msgstr "Il database GeoIP configurato non esiste o non è accessibile: '{path}'"
+
+#: sshcop/config/parser.py:71
+#, python-brace-format
+msgid "Configured GeoIP database does not exist or is not a file: '{path}'"
+msgstr "Il database GeoIP configurato non esiste o non è un file: '{path}'"
+
+#: sshcop/config/parser.py:77
+#, python-brace-format
+msgid "Refusing group/world-writable GeoIP database: '{path}'"
+msgstr "Database GeoIP scrivibile da gruppo/altri rifiutato: '{path}'"
+
+#: sshcop/config/parser.py:113
 #, python-brace-format
 msgid ""
-"{sec}.hosts: invalid hostname pattern '{h}' (use exact host or "
-"'*.domain.tld')."
+"Configuration declares version {ver} (> 2), intended for a future release"
 msgstr ""
-"{sec}.hosts: modello di nome host non valido '{h}' (usare host esatto o "
-"'*.domain.tld')."
+"La configurazione dichiara la versione {ver} (> 2), destinata a una versione "
+"futura"
 
-#: sshcop/commands/check.py:206
+#: sshcop/policies/inbound.py:159
 #, python-brace-format
-msgid "{sec}.users: invalid entry '{u}'."
-msgstr "{sec}.users: voce non valida '{u}'."
+msgid "INBOUND DENIED: user '{user}' not allowed\n"
+msgstr "INGRESSO NEGATO: utente '{user}' non consentito\n"
 
-#: sshcop/commands/check.py:208
+#: sshcop/policies/inbound.py:185
 #, python-brace-format
-msgid "{sec}.users: 'users' is only valid under 'inbound'."
-msgstr "{sec}.users: 'users' è valido solo in 'inbound'."
+msgid "INBOUND DENIED: invalid source IP '{ip}'\n"
+msgstr "INGRESSO NEGATO: IP sorgente non valido '{ip}'\n"
 
-#: sshcop/commands/check.py:214
+#: sshcop/policies/inbound.py:192
 #, python-brace-format
-msgid ""
-"{sec}.fingerprints: invalid fingerprint '{fp}' (expected '<algo>:SHA256:"
-"<hash>')."
-msgstr ""
-"{sec}.fingerprints: impronta digitale non valida '{fp}' (previsto "
-"'<algo>:SHA256:<hash>')."
+msgid "INBOUND DENIED: source {ip} not allowed\n"
+msgstr "INGRESSO NEGATO: sorgente {ip} non consentita\n"
 
-#: sshcop/commands/check.py:220
+#: sshcop/policies/outbound.py:82
+msgid "Invalid hostname type"
+msgstr "Tipo di nome host non valido"
+
+#: sshcop/policies/outbound.py:90
 #, python-brace-format
-msgid "{sec}.fingerprints: 'fingerprints' is only valid under 'outbound'."
-msgstr "{sec}.fingerprints: 'fingerprints' è valido solo in 'outbound'."
+msgid "Unsafe or invalid target hostname '{host}'"
+msgstr "Nome host di destinazione non sicuro o non valido '{host}'"
 
-#: sshcop/commands/check.py:226
-#, fuzzy, python-brace-format
-msgid "Configured GeoIP database '{db}' was not found."
-msgstr ""
-"Il filtro GeoIP è abilitato, ma il database '{db}' non è stato trovato."
-
-#: sshcop/commands/check.py:230
+#: sshcop/policies/outbound.py:101
 #, python-brace-format
-msgid "GeoIP filtering is enabled, but database '{db}' was not found."
-msgstr ""
-"Il filtro GeoIP è abilitato, ma il database '{db}' non è stato trovato."
+msgid "No resolvable address for jump host '{jump}'"
+msgstr "Nessun indirizzo risolvibile per il jump host '{jump}'"
 
-#: sshcop/commands/check.py:237
-msgid "Loaded configuration files:"
-msgstr "File di configurazione caricati:"
-
-#: sshcop/commands/check.py:242
-msgid "Configuration syntax and policies: OK"
-msgstr "Sintassi di configurazione e policy: OK"
-
-#: sshcop/commands/check.py:245
-msgid "[Configuration Errors]"
-msgstr "[Errori di Configurazione]"
-
-#: sshcop/commands/explain.py:72
+#: sshcop/policies/outbound.py:112
 #, python-brace-format
-msgid "=== sshcop analysis for: {host} ==="
-msgstr "=== Analisi di sshcop per: {host} ==="
+msgid "Jump host '{jump}' is not authorized by outbound policy"
+msgstr "Il jump host '{jump}' non è autorizzato dalla politica in uscita"
 
-#: sshcop/commands/explain.py:74
+#: sshcop/policies/outbound.py:419
 #, python-brace-format
-msgid "OpenSSH Config Fallback: {resolved}"
-msgstr "Fallback Configurazione OpenSSH: {resolved}"
+msgid "Host key verification failed for '{host}' via '{jump}'"
+msgstr "Verifica della chiave host fallita per '{host}' tramite '{jump}'"
 
-#: sshcop/commands/explain.py:76
+#: sshcop/policies/outbound.py:426
 #, python-brace-format
-msgid "OpenSSH ProxyJump: {jump}"
-msgstr "ProxyJump OpenSSH: {jump}"
+msgid "ssh binary not found for jump host '{jump}'"
+msgstr "Binario ssh non trovato per il jump host '{jump}'"
 
-#: sshcop/commands/explain.py:79
+#: sshcop/policies/outbound.py:467
 #, python-brace-format
-msgid "Jump Bastion: {jump}"
-msgstr "Bastion di Salto (Jump): {jump}"
+msgid "Unable to connect or verify host key for '{host}'"
+msgstr "Impossibile connettersi o verificare la chiave host per '{host}'"
 
-#: sshcop/commands/explain.py:81
-msgid "[Candidates Sorted by Priority]"
-msgstr "[Candidati Ordinati per Priorità]"
-
-#: sshcop/commands/explain.py:83
-msgid "(No valid IP found)"
-msgstr "(Nessun IP valido trovato)"
-
-#: sshcop/commands/explain.py:85 sshcop/commands/explain.py:86
-msgid "ALLOWED"
-msgstr "CONSENTITO"
-
-#: sshcop/commands/explain.py:85 sshcop/commands/explain.py:86
-msgid "DENIED"
-msgstr "NEGATO"
-
-#: sshcop/commands/explain.py:89
+#: sshcop/policies/outbound.py:480
 #, python-brace-format
-msgid ""
-"{idx}. {ip:<26} | Prefer: {rule:<12} | Inbound: {in_st:<7} | Outbound: "
-"{out_st}"
-msgstr ""
-"{idx}. {ip:<26} | Preferenza: {rule:<12} | Ingresso: {in_st:<7} | Uscita: "
-"{out_st}"
+msgid "Invalid target port '{port}'"
+msgstr "Porta di destinazione non valida '{port}'"
 
-#: sshcop/commands/explain.py:95
-msgid "[Discarded by Mandatory/Negated Rules (!)]"
-msgstr "[Scartati da Regole Obbligatorie/Negate (!)]"
-
-#: sshcop/commands/explain.py:98
+#: sshcop/policies/outbound.py:490
 #, python-brace-format
-msgid "- {ip:<26} | Reason: {rule}"
-msgstr "- {ip:<26} | Motivo: {rule}"
+msgid "No resolvable address for '{host}'"
+msgstr "Nessun indirizzo risolvibile per '{host}'"
 
-#: sshcop/commands/match.py:43 sshcop/commands/match.py:97
+#: sshcop/policies/outbound.py:498
 #, python-brace-format
-msgid "NO MATCH: {host} ({reason})"
-msgstr "NESSUNA CORRISPONDENZA: {host} ({reason})"
+msgid "No authorized IP for outbound target '{host}'"
+msgstr "Nessun IP autorizzato per la destinazione in uscita '{host}'"
 
-#: sshcop/commands/match.py:50
+#: sshcop/ui/cli/cli.py:64
+msgid "Bidirectional SSH access and routing policy engine."
+msgstr "Motore bidirezionale di criteri di accesso e instradamento SSH."
+
+#: sshcop/ui/cli/cli.py:74
+msgid "Configuration YAML file path"
+msgstr "Percorso del file YAML di configurazione"
+
+#: sshcop/ui/cli/cli.py:77
+msgid "Suppress non-error output"
+msgstr "Sopprimi l'output non di errore"
+
+#: sshcop/ui/cli/cli.py:82
+msgid "Enable explicit FCrDNS verification for hostname rules"
+msgstr "Abilita la verifica esplicita FCrDNS per le regole sui nomi host"
+
+#: sshcop/ui/cli/cli.py:85
+msgid "Validate configuration and exit"
+msgstr "Convalida la configurazione ed esci"
+
+#: sshcop/ui/cli/cli.py:93
+msgid "Dump normalized effective configuration as YAML"
+msgstr "Esporta la configurazione effettiva normalizzata come YAML"
+
+#: sshcop/ui/cli/cli.py:99
+msgid "Audit configuration files, permissions, policies, and environment"
+msgstr "Verifica file di configurazione, permessi, criteri e ambiente"
+
+#: sshcop/ui/cli/cli.py:105
+msgid "Explain route/prefer resolution for TARGET"
+msgstr "Spiega la risoluzione di percorso/preferenza per TARGET"
+
+#: sshcop/ui/cli/cli.py:112
+msgid "Connect and bridge stdio to HOST on PORT"
+msgstr "Connetti e collega stdio a HOST su PORT"
+
+#: sshcop/ui/cli/cli.py:119
+msgid "Evaluate inbound connection (RHOST [RUSER])"
+msgstr "Valuta la connessione in ingresso (RHOST [RUSER])"
+
+#: sshcop/ui/cli/cli.py:261
 #, python-brace-format
-msgid "NO MATCH: {host} (no valid IP resolved)"
-msgstr "NESSUNA CORRISPONDENZA: {host} (nessun IP valido risolto)"
-
-#: sshcop/commands/match.py:69
-#, python-brace-format
-msgid "MATCH: {host} -> {ip} (via {jump})"
-msgstr "CORRISPONDENZA: {host} -> {ip} (tramite {jump})"
-
-#: sshcop/commands/match.py:83
-#, python-brace-format
-msgid "MATCH: {host} -> {ip}"
-msgstr "CORRISPONDENZA: {host} -> {ip}"
-
-#: sshcop/commands/match.py:91
-msgid "unreachable or host key mismatch"
-msgstr "non raggiungibile o chiave host non corrispondente"
-
-#: sshcop/commands/match.py:93
-msgid "blocked by outbound policy"
-msgstr "bloccato dalla policy in uscita"
-
-#: sshcop/config.py:179
-#, python-brace-format
-msgid "Error: Cannot access configuration file '{path}': {err}"
-msgstr "Errore: Impossibile accedere al file di configurazione '{path}': {err}"
-
-#: sshcop/config.py:189
-#, python-brace-format
-msgid "Error: Configuration '{path}' is not a regular file."
-msgstr "Errore: La configurazione '{path}' non è un file regolare."
-
-#: sshcop/config.py:201
-#, python-brace-format
-msgid "Error: Configuration '{path}' exceeds 1 MiB size limit."
-msgstr ""
-"Errore: La configurazione '{path}' supera il limite di dimensione di 1 MiB."
-
-#: sshcop/config.py:222
-#, python-brace-format
-msgid ""
-"Security Error: System configuration '{path}' must be owned by root (UID 0)."
-msgstr ""
-"Errore di Sicurezza: La configurazione di sistema '{path}' deve appartenere "
-"a root (UID 0)."
-
-#: sshcop/config.py:233
-#, python-brace-format
-msgid ""
-"Security Error: System configuration '{path}' must not be group/world "
-"writable."
-msgstr ""
-"Errore di Sicurezza: La configurazione di sistema '{path}' non deve essere "
-"scrivibile da gruppo/altri."
-
-#: sshcop/config.py:246
-#, python-brace-format
-msgid ""
-"Security Error: Configuration '{path}' must be owned by root or current user."
-msgstr ""
-"Errore di Sicurezza: La configurazione '{path}' deve appartenere a root o "
-"all'utente corrente."
-
-#: sshcop/config.py:257
-#, python-brace-format
-msgid ""
-"Security Error: Configuration '{path}' must not be group/world writable."
-msgstr ""
-"Errore di Sicurezza: La configurazione '{path}' non deve essere scrivibile "
-"da gruppo/altri."
-
-#: sshcop/config.py:281
-#, python-brace-format
-msgid "Error: Failed to parse YAML in '{path}': {err}"
-msgstr "Errore: Impossibile analizzare YAML in '{path}': {err}"
-
-#: sshcop/config.py:294
-#, python-brace-format
-msgid "Error: Root YAML structure in '{path}' must be a mapping."
-msgstr ""
-"Errore: La struttura YAML radice in '{path}' deve essere una mappatura."
-
-#: sshcop/config.py:307
-#, python-brace-format
-msgid "Error: 'sshd' key in '{path}' must be a mapping."
-msgstr "Errore: La chiave 'sshd' in '{path}' deve essere una mappatura."
-
-#: sshcop/config.py:316
-#, python-brace-format
-msgid ""
-"Error: Legacy 'sshd.deny' key found in '{path}'. Migrate to v2 schema "
-"('sshd.inbound' and 'sshd.outbound')."
-msgstr ""
-"Errore: Chiave obsoleta 'sshd.deny' trovata in '{path}'. Migrare allo schema "
-"v2 ('sshd.inbound' e 'sshd.outbound')."
-
-#: sshcop/main.py:32
-#, python-brace-format
-msgid "Error loading configuration {path}: {err}"
-msgstr "Errore durante il caricamento della configurazione {path}: {err}"
-
-#: sshcop/main.py:52
-msgid "Source IP address not provided"
-msgstr "Indirizzo IP di origine non fornito"
-
-#: sshcop/main.py:63
-#, python-brace-format
-msgid "OUTBOUND DENIED: {reason}"
-msgstr "USCITA NEGATA: {reason}"
-
-#: sshcop/main.py:68
-msgid "Too many arguments for --match"
-msgstr "Troppi argomenti per --match"
-
-#: sshcop/main.py:77
-msgid "Invalid port number"
-msgstr "Numero di porta non valido"
-
-#: sshcop/policies/inbound.py:144
-#, python-brace-format
-msgid "DENIED: invalid IP '{ip}'"
-msgstr "NEGATO: IP non valido '{ip}'"
-
-#: sshcop/policies/inbound.py:156
-#, python-brace-format
-msgid "DENIED: {ip} (user={user}) - blocked by network policy"
-msgstr "NEGATO: {ip} (user={user}) - bloccato dalla policy di rete"
-
-#: sshcop/policies/inbound.py:169
-#, python-brace-format
-msgid "DENIED: {ip} (user={user}) - blocked by user policy"
-msgstr "NEGATO: {ip} (user={user}) - bloccato dalla policy utente"
-
-#: sshcop/policies/inbound.py:179
-#, python-brace-format
-msgid "ALLOWED: {ip} (user={user})"
-msgstr "CONSENTITO: {ip} (user={user})"
-
-#: sshcop/policies/outbound.py:65
-msgid "Invalid hostname."
-msgstr "Nome host non valido."
-
-#: sshcop/policies/outbound.py:68
-#, python-brace-format
-msgid "Unsafe or invalid hostname '{host}'."
-msgstr "Nome host non sicuro o non valido '{host}'."
-
-#: sshcop/policies/outbound.py:141
-#, python-brace-format
-msgid "Invalid jump host '{host}': only exact hostnames or IPs are allowed."
-msgstr ""
-"Host di salto (jump) non valido '{host}': sono consentiti solo nomi host "
-"esatti o IP."
-
-#: sshcop/policies/outbound.py:146
-#, python-brace-format
-msgid "Jump host '{host}' is unreachable or blocked by outbound policy."
-msgstr ""
-"L'host di salto '{host}' non è raggiungibile o è bloccato dalla policy in "
-"uscita."
-
-#: sshcop/policies/outbound.py:219
-#, python-brace-format
-msgid "Invalid destination port: {port}"
-msgstr "Porta di destinazione non valida: {port}"
-
-#: sshcop/policies/outbound.py:227
-#, python-brace-format
-msgid "No valid IP resolved for {host}"
-msgstr "Nessun IP valido risolto per {host}"
-
-#: sshcop/policies/outbound.py:232
-#, python-brace-format
-msgid "Destination {host} is not authorized by outbound or GeoIP policy"
-msgstr ""
-"La destinazione {host} non è autorizzata dalla policy in uscita o GeoIP"
-
-#: sshcop/policies/outbound.py:241
-#, python-brace-format
-msgid "Invalid cipher or host fingerprint on {host} ({ip}) via jump {jump}"
-msgstr ""
-"Cifrario o impronta digitale dell'host non validi su {host} ({ip}) tramite "
-"salto {jump}"
-
-#: sshcop/policies/outbound.py:262
-#, python-brace-format
-msgid "No reachable IP for {host}:{port}"
-msgstr "Nessun IP raggiungibile per {host}:{port}"
-
-#: sshcop/policies/outbound.py:268
-#, python-brace-format
-msgid "Invalid cipher or host fingerprint on {host} ({ip})"
-msgstr "Cifrario o impronta digital dell'host non validi su {host} ({ip})"
+msgid "CONFIG ERROR: {err}"
+msgstr "ERRORE DI CONFIGURAZIONE: {err}"
