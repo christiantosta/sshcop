@@ -1,99 +1,141 @@
-# -*- coding: utf-8 -*-
-## @file commands/explain.py
-#  @brief Diagnostic route and policy auditor for sshcop (--explain).
+##
+# @file sshcop/commands/explain.py
+# @brief Resolution and preference profile explanation command for sshcop CLI.
 #
-#  SPDX-FileCopyrightText: 2026 Christian Tosta
-#  SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Christian Tosta
+# SPDX-License-Identifier: GPL-3.0-only
 
-import os
-import shutil
-import subprocess
+from __future__ import annotations
+
+import ipaddress
+import time
+from collections.abc import Mapping
+from types import SimpleNamespace
+from typing import Any
+
 from sshcop import _
+from sshcop.entities import IpTokenMatcher
+from sshcop.policies import OutboundProxy
+from sshcop.resolvers import (
+    DnsResolver,
+    GeoIPResolver,
+    InterfaceResolver,
+    PreferProfileResolver,
+)
+
+IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 
 class HostExplainer:
-    def __init__(self, inbound_policy, outbound_proxy, resolver):
-        self.inbound_policy = inbound_policy
-        self.outbound_proxy = outbound_proxy
-        self.resolver = resolver
+    """Explains DNS resolution, egress interfaces, active prefer profiles, and GeoIP."""
 
-    def _resolve_via_ssh_config(self, target_host):
-        try:
-            clean_host = self.outbound_proxy.validate_hostname_syntax(target_host)
-        except PermissionError:
-            return None
+    def __init__(
+        self,
+        config_dict: Mapping[str, Any] | None,
+        matcher: IpTokenMatcher | None = None,
+        interface_resolver: InterfaceResolver | None = None,
+        prefer_resolver: PreferProfileResolver | None = None,
+        dns_resolver: DnsResolver | None = None,
+        geoip_resolver: GeoIPResolver | None = None,
+        require_fcrdns: bool = False,
+    ) -> None:
+        sshd_cfg = (config_dict or {}).get("sshd") or {}
+        ns_cfg = SimpleNamespace(
+            geoip_db=sshd_cfg.get("geoip_db"),
+            networks=sshd_cfg.get("networks") or {},
+            endpoints=sshd_cfg.get("endpoints") or {},
+            inbound=sshd_cfg.get("inbound") or {},
+            outbound=sshd_cfg.get("outbound") or {},
+        )
+        self.matcher = matcher or IpTokenMatcher(
+            custom_networks=sshd_cfg.get("networks")
+        )
+        self.interface_resolver = interface_resolver or InterfaceResolver()
+        self.prefer_resolver = prefer_resolver or PreferProfileResolver(
+            profiles=sshd_cfg.get("prefer"),
+            interface_resolver=self.interface_resolver,
+        )
+        self.dns_resolver = dns_resolver or DnsResolver(
+            matcher=self.matcher,
+            prefer_resolver=self.prefer_resolver,
+            endpoints=sshd_cfg.get("endpoints"),
+        )
+        self.geoip_resolver = geoip_resolver or GeoIPResolver(
+            db_path=sshd_cfg.get("geoip_db")
+        )
+        self.proxy = OutboundProxy(
+            config=ns_cfg,
+            matcher=self.matcher,
+            resolver=self.dns_resolver,
+            geoip_resolver=self.geoip_resolver,
+            interface_resolver=self.interface_resolver,
+            require_fcrdns=require_fcrdns,
+        )
 
-        ssh_bin = shutil.which("ssh") or shutil.which("ssh", path=os.defpath)
-        if not ssh_bin:
-            return None
+    def _format_candidate_line(
+        self,
+        prefix: str,
+        ip_obj: IPAddress,
+        extra_tag: str | None = None,
+    ) -> str:
+        parts = [prefix, str(ip_obj)]
+        iface = self.interface_resolver.get_egress_interface(ip_obj)
+        if iface:
+            parts.append(f"via iface={iface}")
+        if extra_tag:
+            parts.append(extra_tag)
+        country = self.geoip_resolver.lookup_country(ip_obj)
+        if country:
+            parts.append(f"geo={country.upper()}")
+        return " ".join(parts)
 
-        try:
-            res = subprocess.run(  # nosec B603
-                [ssh_bin, "-G", "--", clean_host],
-                capture_output=True,
-                text=True,
-                timeout=3.0,
-                check=False,
-            )
-            if res.returncode != 0:
-                return None
+    def _print_endpoint_details(self, target: str) -> None:
+        ep = self.dns_resolver.get_endpoint(target)
+        if not ep:
+            return
+        usedns_val = (
+            "yes" if self.dns_resolver.endpoint_resolver.uses_dns(target) else "no"
+        )
+        fp_count = len(getattr(ep, "fingerprints", None) or [])
+        print(_("  endpoint: {name}").format(name=ep.name))
+        print(_("  usedns={usedns}").format(usedns=usedns_val))
+        if getattr(ep, "jump_host", None):
+            print(_("  jump={jump}").format(jump=ep.jump_host))
+        if fp_count:
+            print(_("  pins={pins}").format(pins=fp_count))
 
-            resolved_hostname = None
-            proxy_jump = None
-            for line in res.stdout.splitlines():
-                parts = line.strip().split(None, 1)
-                if len(parts) != 2:
-                    continue
-                key, val = parts[0].lower(), parts[1].strip()
-                if key == "hostname":
-                    resolved_hostname = val
-                elif key == "proxyjump" and val.lower() != "none":
-                    proxy_jump = val
+    def run(self, target: str, port: int = 22, quiet: bool = False) -> int:
+        started_at = time.perf_counter()
+        valid_ips, discarded_ips = self.dns_resolver.resolve_and_sort(
+            target, return_details=True
+        )
 
-            if resolved_hostname and resolved_hostname != clean_host:
-                return {"hostname": resolved_hostname, "proxyjump": proxy_jump}
-        except (subprocess.TimeoutExpired, OSError):
-            return None
+        if not valid_ips and not discarded_ips:
+            if not quiet:
+                print(_("No addresses resolved for '{target}'").format(target=target))
+            return 1
 
-        return None
+        if not quiet:
+            print(_("Target: {target}").format(target=target))
+            self._print_endpoint_details(target)
+            print()
+            print(_("Candidates:"))
 
-    def explain(self, target_host):
-        valid, discarded = self.resolver.resolve_and_sort(target_host, return_details=True)
-        ep_cfg = self.resolver.get_endpoint_config(target_host)
-        ssh_fallback = None
-        eval_host = target_host
-
-        if not valid and not discarded:
-            ssh_fallback = self._resolve_via_ssh_config(target_host)
-            if ssh_fallback:
-                eval_host = ssh_fallback["hostname"]
-                valid, discarded = self.resolver.resolve_and_sort(eval_host, return_details=True)
-
-        print(_("=== sshcop analysis for: {host} ===").format(host=target_host))
-        if ssh_fallback:
-            print("  " + _("OpenSSH Config Fallback: {resolved}").format(resolved=eval_host))
-            if ssh_fallback.get("proxyjump"):
-                print("  " + _("OpenSSH ProxyJump: {jump}").format(jump=ssh_fallback["proxyjump"]))
-
-        if ep_cfg.get("jump"):
-            print("  " + _("Jump Bastion: {jump}").format(jump=ep_cfg["jump"]))
-
-        print("\n" + _("[Candidates Sorted by Priority]"))
-        if not valid:
-            print("  " + _("(No valid IP found)"))
-        for idx, (_score, ip_obj, rule) in enumerate(valid, 1):
-            in_status = _("ALLOWED") if self.inbound_policy.is_network_allowed(ip_obj) else _("DENIED")
-            out_status = _("ALLOWED") if self.outbound_proxy.is_ip_authorized(eval_host, ip_obj) else _("DENIED")
-            print(
-                "  "
-                + _("{idx}. {ip:<26} | Prefer: {rule:<12} | Inbound: {in_st:<7} | Outbound: {out_st}").format(
-                    idx=idx, ip=str(ip_obj), rule=rule, in_st=in_status, out_st=out_status
+            for idx, (_score, ip_obj, matched_rule) in enumerate(valid_ips):
+                prefix = "> ALLOW to" if idx == 0 else "  ALLOW to"
+                rule_tag = (
+                    f"rule={matched_rule}"
+                    if matched_rule and matched_rule != "default"
+                    else None
                 )
-            )
+                print(self._format_candidate_line(prefix, ip_obj, rule_tag))
 
-        if discarded:
-            print("\n" + _("[Discarded by Mandatory/Negated Rules (!)]"))
-            for ip_obj, rule in discarded:
-                print(
-                    "  " + _("- {ip:<26} | Reason: {rule}").format(ip=str(ip_obj), rule=rule)
-                )
+            for ip_obj, reason in discarded_ips:
+                reason_tag = f"reason={reason}" if reason else None
+                print(self._format_candidate_line("  DISCARD", ip_obj, reason_tag))
+
+            elapsed_ms = round((time.perf_counter() - started_at) * 1000)
+            print()
+            print(_("Query time:  {msec} msec").format(msec=elapsed_ms))
+
+        return 0 if valid_ips else 1

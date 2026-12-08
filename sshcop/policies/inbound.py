@@ -1,182 +1,200 @@
-# -*- coding: utf-8 -*-
-## @file policies/inbound.py
-#  @brief Inbound access policy evaluator (interface, network, GeoIP, FCrDNS, and PAM user/group rules, v2).
+##
+# @file sshcop/policies/inbound.py
+# @brief Inbound SSH access policy evaluator (PAM / -i) for sshcop.
 #
-#  SPDX-FileCopyrightText: 2026 Christian Tosta
-#  SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Christian Tosta
+# SPDX-License-Identifier: GPL-3.0-only
 
-import os
-import sys
-import pwd
+from __future__ import annotations
+
 import grp
 import ipaddress
+import os
+import pwd
+import sys
+from typing import Any
+
 from sshcop import _
-from sshcop.audit import AuditLogger
+from sshcop.entities import UserEntity
+from sshcop.policies.base import BasePolicy
 
-ADMIN_GROUPS = {"wheel", "adm"}
-NOLOGIN_SHELLS = {"/sbin/nologin", "/usr/sbin/nologin", "/bin/false", "/usr/bin/false"}
+IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+ADMIN_GROUPS: tuple[str, ...] = ("wheel", "adm", "sudo")
 
 
-def _is_interactive_tty(quiet=False):
-    if quiet:
+def _default_group_member(username: str, group_name: str) -> bool:
+    try:
+        pw = pwd.getpwnam(username)
+    except KeyError:
         return False
-    if os.environ.get("PAM_RHOST") or os.environ.get("PAM_SERVICE"):
+    try:
+        gr = grp.getgrnam(group_name)
+    except KeyError:
         return False
-    return sys.stdout.isatty()
+    return username in gr.gr_mem or pw.pw_gid == gr.gr_gid
 
 
-class InboundPolicy:
-    def __init__(self, config, matcher, resolver, logger=None):
-        self.deny_rules = config.inbound.get("deny") or {}
-        self.allow_rules = config.inbound.get("allow") or {}
-        self.matcher = matcher
-        self.resolver = resolver
-        self.audit = logger or AuditLogger()
+class InboundPolicy(BasePolicy):
+    """Evaluates incoming SSH connections against deny-before-allow inbound rules."""
 
-    def _emit(self, allowed, message, quiet=False):
-        if not _is_interactive_tty(quiet):
-            return
-        stream = sys.stdout if allowed else sys.stderr
-        print(message, file=stream)
+    def __init__(
+        self,
+        config: Any,
+        matcher: Any,
+        resolver: Any = None,
+        geoip_resolver: Any = None,
+        interface_resolver: Any = None,
+        logger: Any = None,
+        require_fcrdns: bool = False,
+    ) -> None:
+        super().__init__(
+            config=config,
+            matcher=matcher,
+            resolver=resolver,
+            geoip_resolver=geoip_resolver,
+            interface_resolver=interface_resolver,
+            logger=logger,
+            require_fcrdns=require_fcrdns,
+        )
+        inbound_cfg = getattr(config, "inbound", {}) or {}
+        self.deny_cfg: dict[str, Any] = inbound_cfg.get("deny") or {}
+        self.allow_cfg: dict[str, Any] = inbound_cfg.get("allow") or {}
 
-    def _matches_network_deny(self, ip_obj):
-        if self.matcher.matches_network_names(ip_obj, self.deny_rules.get("networks")):
+    def _matches_network_deny(self, ip_obj: IPAddress) -> bool:
+        iface_name = self.interface_resolver.get_ingress_interface(ip_obj)
+        if self.matches_interface(iface_name, self.deny_cfg.get("interfaces")):
             return True
-        if self.matcher.matches_any(ip_obj, self.deny_rules.get("ranges"), allow_rfc_tokens=True):
+        if self.matches_ranges(
+            ip_obj, self.deny_cfg.get("ranges"), allow_rfc_tokens=True
+        ):
             return True
-        deny_ifaces = self.deny_rules.get("interfaces")
-        if deny_ifaces:
-            ingress = self.matcher.iface_resolver.get_ingress_interface(ip_obj)
-            if ingress and ingress in deny_ifaces:
-                return True
-        if self.resolver.matches_geoip_any(ip_obj, self.deny_rules.get("geoip")):
+        if self.matches_named_networks(ip_obj, self.deny_cfg.get("networks")):
             return True
-        if self.resolver.verify_fcrdns(ip_obj, self.deny_rules.get("hosts")):
+        if self.matches_host(ip_obj, self.deny_cfg.get("hosts")):
             return True
-        return False
+        return bool(self.matches_geoip_any(ip_obj, self.deny_cfg.get("geoip")))
 
-    def is_network_allowed(self, ip_obj):
-        if ip_obj.is_loopback:
-            return True
-        if ip_obj.is_multicast or ip_obj.is_unspecified:
-            return False
+    def _matches_network_allow(self, ip_obj: IPAddress) -> bool:
+        allow_ifaces: list[str] = self.allow_cfg.get("interfaces") or []
+        allow_geo: list[str] = self.allow_cfg.get("geoip") or []
+        allow_nets: list[str] = self.allow_cfg.get("networks") or []
+        allow_ranges: list[str] = self.allow_cfg.get("ranges") or []
+        allow_hosts: list[str] = self.allow_cfg.get("hosts") or []
 
-        if self._matches_network_deny(ip_obj):
-            return False
-
-        allow_ifaces = self.allow_rules.get("interfaces")
         if allow_ifaces:
-            ingress = self.matcher.iface_resolver.get_ingress_interface(ip_obj)
-            if not ingress or ingress not in allow_ifaces:
+            iface_name = self.interface_resolver.get_ingress_interface(ip_obj)
+            if not self.matches_interface(iface_name, allow_ifaces):
                 return False
 
-        if not self.resolver.check_geoip(ip_obj, self.allow_rules.get("geoip")):
+        if not self.allows_geoip(ip_obj, allow_geo):
             return False
 
-        if self.matcher.matches_network_names(ip_obj, self.allow_rules.get("networks")):
+        has_source_selector = bool(allow_nets or allow_ranges or allow_hosts)
+        if not has_source_selector:
+            return bool(allow_ifaces or allow_geo)
+
+        if self.matches_named_networks(ip_obj, allow_nets):
             return True
-        if self.matcher.matches_any(ip_obj, self.allow_rules.get("ranges"), allow_rfc_tokens=False):
+        if self.matches_ranges(ip_obj, allow_ranges, allow_rfc_tokens=False):
             return True
-        if self.resolver.verify_fcrdns(ip_obj, self.allow_rules.get("hosts")):
+        return bool(self.matches_host(ip_obj, allow_hosts))
+
+    def is_network_allowed(self, ip_obj: IPAddress) -> bool:
+        if self._matches_network_deny(ip_obj):
+            return False
+        if ip_obj.is_loopback:
             return True
+        return self._matches_network_allow(ip_obj)
+
+    def _is_admin_user(self, username: str) -> bool:
+        return any(
+            _default_group_member(username, grp_name) for grp_name in ADMIN_GROUPS
+        )
+
+    def is_user_allowed(self, username: str) -> bool:
+        if not username or not isinstance(username, str) or not username.strip():
+            return False
+        user = username.strip()
+
+        deny_users: list[str] = self.deny_cfg.get("users") or []
+        allow_users: list[str] = self.allow_cfg.get("users") or []
+
+        # Deny rules apply unconditionally so explicit user denylists are never bypassed.
+        if deny_users and UserEntity(
+            deny_users, group_resolver=_default_group_member
+        ).matches(user):
+            return False
+
+        if allow_users:
+            return UserEntity(
+                allow_users, group_resolver=_default_group_member
+            ).matches(user)
+
+        try:
+            pw = pwd.getpwnam(user)
+        except KeyError:
+            return False
+
+        if pw.pw_uid < 1000 and not self._is_admin_user(user):
+            return False
+        return pw.pw_shell not in ("/usr/sbin/nologin", "/sbin/nologin", "/bin/false")
+
+    def _reject(
+        self,
+        audit_msg: str,
+        cli_msg: str,
+        quiet: bool,
+    ) -> bool:
+        self.audit.warning(audit_msg)
+        if not quiet:
+            sys.stderr.write(cli_msg)
         return False
 
-    def _get_user_groups(self, username, primary_gid):
-        groups = set()
-        try:
-            groups.add(grp.getgrgid(primary_gid).gr_name)
-        except KeyError:
-            pass
-        for g in grp.getgrall():
-            if username in g.gr_mem:
-                groups.add(g.gr_name)
-        return groups
-
-    def _matches_user_entry(self, username, user_groups, raw_rule):
-        rule = str(raw_rule).strip()
-        if not rule:
-            return False
-        if rule.startswith("@"):
-            return rule[1:] in user_groups
-        return rule == username
-
-    def is_user_allowed(self, username):
-        if not username:
+    def _check_user_or_pam(self, ip_obj: IPAddress, ruser: str | None, quiet: bool) -> bool:
+        if ruser is not None:
+            if not self.is_user_allowed(ruser):
+                return self._reject(
+                    f"INBOUND DENIED: user '{ruser}' rejected from {ip_obj}",
+                    _("INBOUND DENIED: user '{user}' not allowed\n").format(user=ruser),
+                    quiet,
+                )
             return True
 
-        try:
-            pw = pwd.getpwnam(username)
-        except KeyError:
-            return False
-
-        user_groups = self._get_user_groups(username, pw.pw_gid)
-        is_admin = bool(user_groups & ADMIN_GROUPS)
-
-        deny_users = [str(u).strip() for u in (self.deny_rules.get("users") or []) if str(u).strip()]
-        allow_users = [str(u).strip() for u in (self.allow_rules.get("users") or []) if str(u).strip()]
-
-        # Explicit deny rules (inbound.deny.users or legacy '!' prefix in inbound.allow.users)
-        explicit_deny = list(deny_users) + [r[1:] for r in allow_users if r.startswith("!")]
-        if not is_admin:
-            for rule in explicit_deny:
-                if self._matches_user_entry(username, user_groups, rule):
-                    return False
-
-        if is_admin:
-            return True
-
-        explicit_allow = [r for r in allow_users if not r.startswith("!")]
-        if explicit_allow:
-            return any(self._matches_user_entry(username, user_groups, r) for r in explicit_allow)
-
-        if pw.pw_uid < 1000 or pw.pw_shell in NOLOGIN_SHELLS:
-            return False
-
-        return True
-
-    def evaluate(self, rhost, ruser=None, quiet=False):
-        try:
-            ip_obj = ipaddress.ip_address(str(rhost).strip())
-        except ValueError:
-            self.audit.warning(f"INBOUND DENIED: invalid IP '{rhost}'")
-            self._emit(
-                False,
-                _("DENIED: invalid IP '{ip}'").format(ip=rhost),
-                quiet=quiet,
-            )
-            return False
-
-        user_label = ruser or "unknown"
-        if not self.is_network_allowed(ip_obj):
+        if os.environ.get("PAM_SERVICE"):
             self.audit.warning(
-                f"INBOUND DENIED: {ip_obj} (user={user_label}) blocked by network policy"
-            )
-            self._emit(
-                False,
-                _("DENIED: {ip} (user={user}) - blocked by network policy").format(
-                    ip=ip_obj, user=user_label
-                ),
-                quiet=quiet,
+                f"INBOUND DENIED: missing user in PAM context from {ip_obj}"
             )
             return False
 
-        if ruser and not self.is_user_allowed(ruser):
-            self.audit.warning(
-                f"INBOUND DENIED: user '{ruser}' from {ip_obj} blocked by user policy"
-            )
-            self._emit(
-                False,
-                _("DENIED: {ip} (user={user}) - blocked by user policy").format(
-                    ip=ip_obj, user=user_label
-                ),
-                quiet=quiet,
-            )
-            return False
-
-        self.audit.info(f"INBOUND ALLOWED: {ip_obj} (user={user_label})")
-        self._emit(
-            True,
-            _("ALLOWED: {ip} (user={user})").format(ip=ip_obj, user=user_label),
-            quiet=quiet,
+        self.audit.warning(
+            f"INBOUND DENIED: missing user outside PAM context from {ip_obj}"
         )
+        return False
+
+    def evaluate(
+        self,
+        rhost: str,
+        ruser: str | None = None,
+        quiet: bool = False,
+    ) -> bool:
+        ip_obj = self.parse_ip(rhost)
+        if ip_obj is None:
+            return self._reject(
+                f"INBOUND DENIED: invalid source IP '{rhost}' (user={ruser or '-'})",
+                _("INBOUND DENIED: invalid source IP '{ip}'\n").format(ip=rhost),
+                quiet,
+            )
+
+        if not self.is_network_allowed(ip_obj):
+            return self._reject(
+                f"INBOUND DENIED: network policy rejected {ip_obj} (user={ruser or '-'})",
+                _("INBOUND DENIED: source {ip} not allowed\n").format(ip=ip_obj),
+                quiet,
+            )
+
+        if not self._check_user_or_pam(ip_obj, ruser, quiet):
+            return False
+
+        self.audit.info(f"INBOUND ALLOWED: {ip_obj} (user={ruser or '-'})")
         return True
